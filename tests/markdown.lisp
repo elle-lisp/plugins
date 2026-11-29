@@ -6,7 +6,7 @@
 ## is missing: CI builds every plugin before it runs a test, so a skip
 ## would only hide a plugin that failed to build.
 
-(def plugin (import-file "target/release/libelle_markdown.so"))
+(def plugin (import-file "plugin/markdown"))
 (def html (get plugin :html))
 
 (defn holds? [s part]

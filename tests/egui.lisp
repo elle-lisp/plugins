@@ -13,7 +13,7 @@
 ## thread still holds proxies on it. That thread then faults in
 ## wl_proxy_destroy, and the process exits 139 after every assertion passed.
 
-(def [built? egui] (protect (import-file "target/release/libelle_egui.so")))
+(def [built? egui] (protect (import-file "plugin/egui")))
 (unless built?
   (println "SKIP: egui plugin not built")
   (exit 0))

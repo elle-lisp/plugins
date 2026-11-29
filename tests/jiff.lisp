@@ -3,7 +3,7 @@
 ## jiff plugin integration tests
 
 ## Try to load the jiff plugin. If it fails, exit cleanly.
-(def [ok? plugin] (protect (import-file "target/release/libelle_jiff.so")))
+(def [ok? plugin] (protect (import-file "plugin/jiff")))
 (when (not ok?)
   (print "SKIP: jiff plugin not built\n")
   (exit 0))

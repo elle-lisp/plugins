@@ -12,11 +12,10 @@
 ## and needs network access. This file covers the primitives themselves and
 ## must run offline, so the two do not overlap.
 
-## Try release first, then debug — a local `cargo build -p elle-tls` puts the
-## .so in debug, while CI downloads the release artifact.
-(def [ok? plugin]
-  (let [[r-ok? r] (protect (import-file "target/release/libelle_tls.so"))]
-    (if r-ok? [r-ok? r] (protect (import-file "target/debug/libelle_tls.so")))))
+## The plugin/ prefix looks under the running binary's profile, then the
+## other: a local `cargo build -p elle-tls` puts the .so in debug, while CI
+## downloads the release artifact.
+(def [ok? plugin] (protect (import-file "plugin/tls")))
 
 ## Report why the load failed. "not built" is the common case, but a plugin
 ## built against a different ABI version is refused too, and a bare SKIP

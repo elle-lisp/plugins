@@ -4,7 +4,7 @@
 ## Tests the crypto plugin (.so loaded via import-file)
 
 ## Try to load the crypto plugin. If it fails, exit cleanly.
-(def [ok? plugin] (protect (import-file "target/release/libelle_crypto.so")))
+(def [ok? plugin] (protect (import-file "plugin/crypto")))
 (when (not ok?)
   (print "SKIP: crypto plugin not built\n")
   (exit 0))

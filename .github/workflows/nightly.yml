@@ -48,9 +48,9 @@ jobs:
       - name: Fetch elle-plugin (HEAD)
         run: |
           git clone --depth 1 --filter=blob:none --sparse \
-            https://github.com/elle-lisp/elle /tmp/elle
-          (cd /tmp/elle && git sparse-checkout set elle-plugin)
-          ln -s /tmp/elle/elle-plugin ../elle-plugin
+            https://github.com/elle-lisp/elle "$RUNNER_TEMP/elle"
+          (cd "$RUNNER_TEMP/elle" && git sparse-checkout set elle-plugin)
+          ln -s "$RUNNER_TEMP/elle/elle-plugin" ../elle-plugin
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install libclang
@@ -69,8 +69,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fetch elle (HEAD)
         run: |
-          git clone --depth 1 https://github.com/elle-lisp/elle /tmp/elle
-          ln -s /tmp/elle/elle-plugin ../elle-plugin
+          git clone --depth 1 https://github.com/elle-lisp/elle "$RUNNER_TEMP/elle"
+          ln -s "$RUNNER_TEMP/elle/elle-plugin" ../elle-plugin
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install GNU parallel, libclang and fontconfig
@@ -82,10 +82,10 @@ jobs:
         run: cargo build --release
       - name: Build elle
         run: |
-          cd /tmp/elle && cargo build --release -p elle
-          echo "/tmp/elle/target/release" >> "$GITHUB_PATH"
+          cd "$RUNNER_TEMP/elle" && cargo build --release -p elle
+          echo "$RUNNER_TEMP/elle/target/release" >> "$GITHUB_PATH"
       - name: Copy plugin .so files
-        run: cp target/release/libelle_*.so /tmp/elle/target/release/
+        run: cp target/release/libelle_*.so "$RUNNER_TEMP/elle/target/release/"
       - name: Run plugin tests
         run: |
           printf '%s\n' tests/*.lisp | \

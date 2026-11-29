@@ -54,9 +54,9 @@ jobs:
       - name: Fetch elle-plugin
         run: |
           git clone --depth 1 --filter=blob:none --sparse \
-            https://github.com/elle-lisp/elle /tmp/elle
-          (cd /tmp/elle && git sparse-checkout set elle-plugin)
-          ln -s /tmp/elle/elle-plugin ../elle-plugin
+            https://github.com/elle-lisp/elle "$RUNNER_TEMP/elle"
+          (cd "$RUNNER_TEMP/elle" && git sparse-checkout set elle-plugin)
+          ln -s "$RUNNER_TEMP/elle/elle-plugin" ../elle-plugin
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -75,11 +75,16 @@ jobs:
           cargo build --release --manifest-path ${{ matrix.plugin }}/Cargo.toml
           mv Cargo.toml.workspace Cargo.toml
           mv Cargo.lock.workspace Cargo.lock 2>/dev/null || true
+      # Cargo spells a `-` in the package name as `_` in the library's name.
+      - name: Name the library
+        id: lib
+        run: echo "so=libelle_$(echo '${{ matrix.plugin }}' | tr - _).so" >> "$GITHUB_OUTPUT"
       - name: Upload .so
         uses: actions/upload-artifact@v4
         with:
           name: plugin-${{ matrix.plugin }}
-          path: target/release/libelle_${{ matrix.plugin }}.so
+          path: target/release/${{ steps.lib.outputs.so }}
+          if-no-files-found: error
           retention-days: 7
 
   test:
@@ -96,14 +101,15 @@ jobs:
           sudo apt-get install -y parallel libclang-dev llvm-dev clang libfontconfig1-dev
           echo "LIBCLANG_PATH=$(llvm-config --libdir)" >> "$GITHUB_ENV"
           # Build elle from source (needed to run test scripts)
-          git clone --depth 1 https://github.com/elle-lisp/elle /tmp/elle
-          cd /tmp/elle && cargo build --release -p elle
-          echo "/tmp/elle/target/release" >> "$GITHUB_PATH"
+          git clone --depth 1 https://github.com/elle-lisp/elle "$RUNNER_TEMP/elle"
+          cd "$RUNNER_TEMP/elle" && cargo build --release -p elle
+          echo "$RUNNER_TEMP/elle/target/release" >> "$GITHUB_PATH"
+      # Into elle's target/release/, where the plugin/ import prefix looks.
       - name: Download all plugin artifacts
         uses: actions/download-artifact@v4
         with:
           pattern: plugin-*
-          path: target/release/
+          path: ${{ runner.temp }}/elle/target/release/
           merge-multiple: true
       - name: Run plugin tests
         run: |
@@ -119,9 +125,9 @@ jobs:
       - name: Fetch elle-plugin
         run: |
           git clone --depth 1 --filter=blob:none --sparse \
-            https://github.com/elle-lisp/elle /tmp/elle
-          (cd /tmp/elle && git sparse-checkout set elle-plugin)
-          ln -s /tmp/elle/elle-plugin ../elle-plugin
+            https://github.com/elle-lisp/elle "$RUNNER_TEMP/elle"
+          (cd "$RUNNER_TEMP/elle" && git sparse-checkout set elle-plugin)
+          ln -s "$RUNNER_TEMP/elle/elle-plugin" ../elle-plugin
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy

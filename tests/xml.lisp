@@ -2,7 +2,7 @@
 
 ## XML plugin integration tests
 
-(def [ok? plugin] (protect (import-file "target/release/libelle_xml.so")))
+(def [ok? plugin] (protect (import-file "plugin/xml")))
 (when (not ok?)
   (print "SKIP: xml plugin not built\n")
   (exit 0))

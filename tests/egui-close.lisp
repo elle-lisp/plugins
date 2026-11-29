@@ -10,7 +10,7 @@
 ## releases its resources a second time. The second release must find nothing
 ## left to release, and the file's exit status is that assertion.
 
-(def [built? egui] (protect (import-file "target/release/libelle_egui.so")))
+(def [built? egui] (protect (import-file "plugin/egui")))
 (unless built?
   (println "SKIP: egui plugin not built")
   (exit 0))
