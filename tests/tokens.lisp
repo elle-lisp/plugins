@@ -14,7 +14,7 @@
 ## CI builds every plugin before it runs a test, so the import does not
 ## skip: a skip would only hide a plugin that failed to build.
 
-(def tokens (import "target/release/libelle_tokens.so"))
+(def tokens (import "plugin/tokens"))
 
 (defn raised [thunk]
   (def [ok? err] (protect (thunk)))

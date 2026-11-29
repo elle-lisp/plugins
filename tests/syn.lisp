@@ -2,7 +2,7 @@
 
 ## syn plugin integration tests
 
-(def [ok? plugin] (protect (import-file "target/release/libelle_syn.so")))
+(def [ok? plugin] (protect (import-file "plugin/syn")))
 (when (not ok?)
   (print "SKIP: syn plugin not built\n")
   (exit 0))

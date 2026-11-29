@@ -2,7 +2,7 @@
 
 ## Hash plugin integration tests
 
-(def [ok? hash] (protect (import-file "target/release/libelle_hash.so")))
+(def [ok? hash] (protect (import-file "plugin/hash")))
 (when (not ok?)
   (print "SKIP: hash plugin not built\n")
   (exit 0))

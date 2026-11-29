@@ -3,7 +3,7 @@
 ## Arrow plugin integration tests
 
 ## Try to load the arrow plugin. If it fails, exit cleanly.
-(def [ok? plugin] (protect (import-file "target/release/libelle_arrow.so")))
+(def [ok? plugin] (protect (import-file "plugin/arrow")))
 (when (not ok?)
   (print "SKIP: arrow plugin not built\n")
   (exit 0))
