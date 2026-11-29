@@ -75,11 +75,16 @@ jobs:
           cargo build --release --manifest-path ${{ matrix.plugin }}/Cargo.toml
           mv Cargo.toml.workspace Cargo.toml
           mv Cargo.lock.workspace Cargo.lock 2>/dev/null || true
+      # Cargo spells a `-` in the package name as `_` in the library's name.
+      - name: Name the library
+        id: lib
+        run: echo "so=libelle_$(echo '${{ matrix.plugin }}' | tr - _).so" >> "$GITHUB_OUTPUT"
       - name: Upload .so
         uses: actions/upload-artifact@v4
         with:
           name: plugin-${{ matrix.plugin }}
-          path: target/release/libelle_${{ matrix.plugin }}.so
+          path: target/release/${{ steps.lib.outputs.so }}
+          if-no-files-found: error
           retention-days: 7
 
   test:
