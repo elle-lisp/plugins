@@ -99,11 +99,12 @@ jobs:
           git clone --depth 1 https://github.com/elle-lisp/elle /tmp/elle
           cd /tmp/elle && cargo build --release -p elle
           echo "/tmp/elle/target/release" >> "$GITHUB_PATH"
+      # Into elle's target/release/, where the plugin/ import prefix looks.
       - name: Download all plugin artifacts
         uses: actions/download-artifact@v4
         with:
           pattern: plugin-*
-          path: target/release/
+          path: /tmp/elle/target/release/
           merge-multiple: true
       - name: Run plugin tests
         run: |
