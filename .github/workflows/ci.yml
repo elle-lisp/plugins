@@ -54,9 +54,9 @@ jobs:
       - name: Fetch elle-plugin
         run: |
           git clone --depth 1 --filter=blob:none --sparse \
-            https://github.com/elle-lisp/elle /tmp/elle
-          (cd /tmp/elle && git sparse-checkout set elle-plugin)
-          ln -s /tmp/elle/elle-plugin ../elle-plugin
+            https://github.com/elle-lisp/elle "$RUNNER_TEMP/elle"
+          (cd "$RUNNER_TEMP/elle" && git sparse-checkout set elle-plugin)
+          ln -s "$RUNNER_TEMP/elle/elle-plugin" ../elle-plugin
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -96,15 +96,15 @@ jobs:
           sudo apt-get install -y parallel libclang-dev llvm-dev clang libfontconfig1-dev
           echo "LIBCLANG_PATH=$(llvm-config --libdir)" >> "$GITHUB_ENV"
           # Build elle from source (needed to run test scripts)
-          git clone --depth 1 https://github.com/elle-lisp/elle /tmp/elle
-          cd /tmp/elle && cargo build --release -p elle
-          echo "/tmp/elle/target/release" >> "$GITHUB_PATH"
+          git clone --depth 1 https://github.com/elle-lisp/elle "$RUNNER_TEMP/elle"
+          cd "$RUNNER_TEMP/elle" && cargo build --release -p elle
+          echo "$RUNNER_TEMP/elle/target/release" >> "$GITHUB_PATH"
       # Into elle's target/release/, where the plugin/ import prefix looks.
       - name: Download all plugin artifacts
         uses: actions/download-artifact@v4
         with:
           pattern: plugin-*
-          path: /tmp/elle/target/release/
+          path: ${{ runner.temp }}/elle/target/release/
           merge-multiple: true
       - name: Run plugin tests
         run: |
@@ -120,9 +120,9 @@ jobs:
       - name: Fetch elle-plugin
         run: |
           git clone --depth 1 --filter=blob:none --sparse \
-            https://github.com/elle-lisp/elle /tmp/elle
-          (cd /tmp/elle && git sparse-checkout set elle-plugin)
-          ln -s /tmp/elle/elle-plugin ../elle-plugin
+            https://github.com/elle-lisp/elle "$RUNNER_TEMP/elle"
+          (cd "$RUNNER_TEMP/elle" && git sparse-checkout set elle-plugin)
+          ln -s "$RUNNER_TEMP/elle/elle-plugin" ../elle-plugin
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
