@@ -23,28 +23,28 @@ pub(crate) extern "C" fn prim_write(ctx: *mut ElleCtx, args: *const ElleValue, n
     }
 }
 
-pub(crate) extern "C" fn prim_decode(ctx: *mut ElleCtx, args: *const ElleValue, nargs: usize) -> ElleResult {
+pub(crate) extern "C" fn prim_from_bytes(ctx: *mut ElleCtx, args: *const ElleValue, nargs: usize) -> ElleResult {
     let a = api();
     let v0 = unsafe { a.arg(args, nargs, 0) };
     let data = match a.get_bytes(v0) {
         Some(b) => b.to_vec(),
-        None => return a.err(ctx, "type-error", &format!("image/decode: expected bytes, got {}", a.type_name(v0))),
+        None => return a.err(ctx, "type-error", &format!("image/from-bytes: expected bytes, got {}", a.type_name(v0))),
     };
-    let fmt = match parse_format(ctx, unsafe { a.arg(args, nargs, 1) }, "image/decode") { Ok(f) => f, Err(e) => return e };
+    let fmt = match parse_format(ctx, unsafe { a.arg(args, nargs, 1) }, "image/from-bytes") { Ok(f) => f, Err(e) => return e };
     let reader = Cursor::new(data);
     match image::load(reader, fmt) {
         Ok(img) => a.ok(wrap_image(ctx, img)),
-        Err(e) => a.err(ctx, "image-error", &format!("image/decode: {}", e)),
+        Err(e) => a.err(ctx, "image-error", &format!("image/from-bytes: {}", e)),
     }
 }
 
-pub(crate) extern "C" fn prim_encode(ctx: *mut ElleCtx, args: *const ElleValue, nargs: usize) -> ElleResult {
+pub(crate) extern "C" fn prim_to_bytes(ctx: *mut ElleCtx, args: *const ElleValue, nargs: usize) -> ElleResult {
     let a = api();
-    let img = match get_image(ctx, unsafe { a.arg(args, nargs, 0) }, "image/encode") { Ok(i) => i, Err(e) => return e };
-    let fmt = match parse_format(ctx, unsafe { a.arg(args, nargs, 1) }, "image/encode") { Ok(f) => f, Err(e) => return e };
+    let img = match get_image(ctx, unsafe { a.arg(args, nargs, 0) }, "image/to-bytes") { Ok(i) => i, Err(e) => return e };
+    let fmt = match parse_format(ctx, unsafe { a.arg(args, nargs, 1) }, "image/to-bytes") { Ok(f) => f, Err(e) => return e };
     let mut buf = Cursor::new(Vec::new());
     match img.write_to(&mut buf, fmt) {
         Ok(()) => a.ok(a.bytes(ctx, &buf.into_inner())),
-        Err(e) => a.err(ctx, "image-error", &format!("image/encode: {}", e)),
+        Err(e) => a.err(ctx, "image-error", &format!("image/to-bytes: {}", e)),
     }
 }
