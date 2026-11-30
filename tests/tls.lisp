@@ -1,4 +1,4 @@
-(elle/epoch 10)
+(elle/epoch 20)
 
 ## TLS plugin integration tests
 ## Tests the tls plugin (.so loaded via import-file)
@@ -15,7 +15,7 @@
 ## The plugin/ prefix looks under the running binary's profile, then the
 ## other: a local `cargo build -p elle-tls` puts the .so in debug, while CI
 ## downloads the release artifact.
-(def [ok? plugin] (protect (import-file "plugin/tls")))
+(def [ok? plugin] (protect (import "plugin/tls")))
 
 ## Report why the load failed. "not built" is the common case, but a plugin
 ## built against a different ABI version is refused too, and a bare SKIP
@@ -26,25 +26,24 @@
 
 ## Plugin primitives are not resolvable by name at compile time. They are
 ## reached through the struct that import-file returns.
-(def client-state-fn        (get plugin :client-state))
-(def server-config-fn       (get plugin :server-config))
-(def server-state-fn        (get plugin :server-state))
-(def process-fn             (get plugin :process))
-(def get-outgoing-fn        (get plugin :get-outgoing))
-(def get-plaintext-fn       (get plugin :get-plaintext))
-(def read-plaintext-fn      (get plugin :read-plaintext))
-(def plaintext-indexof-fn   (get plugin :plaintext-indexof))
+(def client-state-fn (get plugin :client-state))
+(def server-config-fn (get plugin :server-config))
+(def server-state-fn (get plugin :server-state))
+(def process-fn (get plugin :process))
+(def get-outgoing-fn (get plugin :get-outgoing))
+(def get-plaintext-fn (get plugin :get-plaintext))
+(def read-plaintext-fn (get plugin :read-plaintext))
+(def plaintext-indexof-fn (get plugin :plaintext-indexof))
 (def handshake-complete?-fn (get plugin :handshake-complete?))
-(def write-plaintext-fn     (get plugin :write-plaintext))
-(def alpn-protocol-fn       (get plugin :alpn-protocol))
-(def close-notify-fn        (get plugin :close-notify))
+(def write-plaintext-fn (get plugin :write-plaintext))
+(def alpn-protocol-fn (get plugin :alpn-protocol))
+(def close-notify-fn (get plugin :close-notify))
 
 ## ── The registered primitive table ────────────────────────────────
 
-(each k in [:client-state :server-config :server-state :process
-            :get-outgoing :get-plaintext :read-plaintext
-            :plaintext-indexof :handshake-complete? :write-plaintext
-            :alpn-protocol :close-notify]
+(each k in [:client-state :server-config :server-state :process :get-outgoing
+            :get-plaintext :read-plaintext :plaintext-indexof
+            :handshake-complete? :write-plaintext :alpn-protocol :close-notify]
   (assert (not (nil? (get plugin k)))
           (string "tls: plugin must export " (string k))))
 
@@ -80,14 +79,12 @@
     (forever
       (assign rounds (+ rounds 1))
       (when (> rounds max-rounds)
-        (error {:error :test-error
-                :message "tls handshake did not settle"}))
+        (error {:error :test-error :message "tls handshake did not settle"}))
       (let [c-out (get-outgoing-fn client)]
         (when (> (length c-out) 0) (process-fn server c-out)))
       (let [s-out (get-outgoing-fn server)]
         (when (> (length s-out) 0) (process-fn client s-out)))
-      (when (and (handshake-complete?-fn client)
-                 (handshake-complete?-fn server))
+      (when (and (handshake-complete?-fn client) (handshake-complete?-fn server))
         (break nil)))))
 
 (defn deliver [from to payload]
@@ -115,9 +112,8 @@
 
 (defn self-signed [cert-path key-path common-name]
   "Write a self-signed certificate and its key. Returns the openssl status."
-  (openssl ["req" "-x509" "-newkey" "rsa:2048"
-            "-keyout" key-path "-out" cert-path
-            "-days" "1" "-nodes" "-subj" (string "/CN=" common-name)]))
+  (openssl ["req" "-x509" "-newkey" "rsa:2048" "-keyout" key-path "-out"
+            cert-path "-days" "1" "-nodes" "-subj" (string "/CN=" common-name)]))
 
 ## ── Loopback: handshake, data transfer, shutdown ──────────────────
 ##
@@ -130,14 +126,15 @@
         gen (self-signed cert-path key-path "localhost")]
     (if (not (= gen 0))
       (println "SKIP: openssl not available; loopback tests skipped")
-      (begin
-        (def config (server-config-fn cert-path key-path))
-        (def client (client-state-fn "localhost" {:no-verify true}))
-        (def server (server-state-fn config))
+      (let [config (server-config-fn cert-path key-path)
+            client (client-state-fn "localhost" {:no-verify true})
+            server (server-state-fn config)]
 
         (handshake client server)
-        (assert (handshake-complete?-fn client) "tls: client completes the handshake")
-        (assert (handshake-complete?-fn server) "tls: server completes the handshake")
+        (assert (handshake-complete?-fn client)
+                "tls: client completes the handshake")
+        (assert (handshake-complete?-fn server)
+                "tls: server completes the handshake")
 
         ## ── Application data, client to server ────────────────────
 
@@ -220,7 +217,8 @@
         ## rustls picks by SERVER preference, not client preference: it walks
         ## its own list and takes the first entry the client also offered.
         ## The two lists are reversed here so the orders disagree.
-        (let [config (server-config-fn cert-path key-path {:alpn ["h2" "http/1.1"]})
+        (let [config (server-config-fn cert-path key-path
+                                       {:alpn ["h2" "http/1.1"]})
               [c _] (connected config {:no-verify true :alpn ["http/1.1" "h2"]})]
           (assert (= (alpn-protocol-fn c) "h2")
                   (string "tls/alpn-protocol: server preference wins, expected h2, got "
@@ -244,7 +242,8 @@
         ## Disjoint lists are fatal — RFC 7301 §3.2 requires the
         ## no_application_protocol alert, which surfaces as a signal.
         (let [config (server-config-fn cert-path key-path {:alpn ["http/1.1"]})
-              [ok? err] (protect (connected config {:no-verify true :alpn ["h2"]}))]
+              [ok? err] (protect (connected config
+                                   {:no-verify true :alpn ["h2"]}))]
           (assert (not ok?) "tls: disjoint ALPN lists must fail the handshake")
           (assert (= (get err :error) :tls-error)
                   (string "tls: disjoint ALPN is :tls-error, got "
@@ -272,22 +271,22 @@
     (let [status (+ (self-signed ca-cert ca-key "test-ca")
                     (self-signed server-cert server-key "localhost")
                     (openssl ["req" "-newkey" "rsa:2048" "-keyout" client-key
-                              "-out" client-csr "-nodes" "-subj" "/CN=test-client"])
-                    (openssl ["x509" "-req" "-in" client-csr
-                              "-CA" ca-cert "-CAkey" ca-key
-                              "-out" client-cert "-days" "1"
+                              "-out" client-csr "-nodes" "-subj"
+                              "/CN=test-client"])
+                    (openssl ["x509" "-req" "-in" client-csr "-CA" ca-cert
+                              "-CAkey" ca-key "-out" client-cert "-days" "1"
                               "-set_serial" "1" "-extfile" ext-file]))]
       (if (not (= status 0))
         (println "SKIP: openssl not available; mutual TLS tests skipped")
-        (begin
-          (def config (server-config-fn server-cert server-key
-                                        {:client-ca ca-cert}))
+        (let [config (server-config-fn server-cert server-key
+                                       {:client-ca ca-cert})]
 
           ## A client holding the signed certificate is admitted, and the
           ## server can see which certificate it presented.
-          (let [[c s] (connected config {:no-verify true
-                                         :client-cert client-cert
-                                         :client-key client-key})]
+          (let [[c s] (connected config
+                                 {:no-verify true
+                                  :client-cert client-cert
+                                  :client-key client-key})]
             (assert (handshake-complete?-fn c)
                     "mutual TLS: the client completes the handshake")
             (assert (handshake-complete?-fn s)
@@ -317,22 +316,22 @@
 ## ── Option validation ─────────────────────────────────────────────
 
 (let [[ok? err] (protect (client-state-fn "example.com"
-                                          {:client-cert "/nonexistent/c.pem"}))]
+                           {:client-cert "/nonexistent/c.pem"}))]
   (assert (not ok?) "tls/client-state: :client-cert alone must signal")
   (assert (= (get err :error) :value-error)
           (string "tls/client-state: :client-cert alone is :value-error, got "
                   (string (get err :error)))))
 
 (let [[ok? err] (protect (client-state-fn "example.com"
-                                          {:client-key "/nonexistent/k.pem"}))]
+                           {:client-key "/nonexistent/k.pem"}))]
   (assert (not ok?) "tls/client-state: :client-key alone must signal")
   (assert (= (get err :error) :value-error)
           (string "tls/client-state: :client-key alone is :value-error, got "
                   (string (get err :error)))))
 
 (let [[ok? err] (protect (client-state-fn "example.com"
-                                          {:client-cert "/nonexistent/c.pem"
-                                           :client-key "/nonexistent/k.pem"}))]
+                           {:client-cert "/nonexistent/c.pem"
+                            :client-key "/nonexistent/k.pem"}))]
   (assert (not ok?) "tls/client-state: a missing client cert must signal")
   (assert (= (get err :error) :io-error)
           (string "tls/client-state: a missing client cert is :io-error, got "
@@ -390,7 +389,7 @@
           "tls/write-plaintext: an :error result carries a message"))
 
 (let [[ok? err] (protect (server-config-fn "/nonexistent/cert.pem"
-                                           "/nonexistent/key.pem"))]
+                           "/nonexistent/key.pem"))]
   (assert (not ok?) "tls/server-config: a missing cert must signal")
   (assert (= (get err :error) :io-error)
           (string "tls/server-config: a missing cert is :io-error, got "
@@ -401,7 +400,7 @@
         key-path (path/join scratch "key.pem")]
     (when (= (self-signed cert-path key-path "localhost") 0)
       (let [[ok? err] (protect (server-config-fn cert-path key-path
-                                                 {:client-ca "/nonexistent/ca.pem"}))]
+                                 {:client-ca "/nonexistent/ca.pem"}))]
         (assert (not ok?) "tls/server-config: a missing :client-ca must signal")
         (assert (= (get err :error) :io-error)
                 (string "tls/server-config: a missing :client-ca is :io-error, got "
@@ -443,8 +442,7 @@
       (when (handshake-complete?-fn st) (break nil))
       (let [data (port/read port 16384)]
         (when (nil? data)
-          (error {:error :test-error
-                  :message "peer closed during handshake"}))
+          (error {:error :test-error :message "peer closed during handshake"}))
         (process-fn st data)))))
 
 (defn negotiate [opts]

@@ -1,5 +1,5 @@
 #!/usr/bin/env elle
-(elle/epoch 8)
+(elle/epoch 20)
 
 ## Test suite for plotters plugin
 
@@ -15,9 +15,9 @@
 (assert (> (length line-png) 0) "line chart produces bytes")
 
 ## With options
-(def line-opts (plt:line [[1 10] [2 20] [3 15]]
-                         {:title "Test" :x-label "X" :y-label "Y"
-                          :width 400 :height 300}))
+(def line-opts
+  (plt:line [[1 10] [2 20] [3 15]]
+            {:title "Test" :x-label "X" :y-label "Y" :width 400 :height 300}))
 (assert (> (length line-opts) 0) "line chart with opts")
 
 ## SVG output
@@ -29,7 +29,8 @@
 (def line-red (plt:line [[1 10] [2 20]] {:color :red :width 200 :height 150}))
 (assert (> (length line-red) 0) "line with color keyword")
 
-(def line-rgb (plt:line [[1 10] [2 20]] {:color [0 128 255] :width 200 :height 150}))
+(def line-rgb
+  (plt:line [[1 10] [2 20]] {:color [0 128 255] :width 200 :height 150}))
 (assert (> (length line-rgb) 0) "line with [r g b] color")
 
 # ── Scatter plot ──────────────────────────────────────────────────────
@@ -50,8 +51,8 @@
 (def bar-png (plt:bar ["Mon" "Tue" "Wed" "Thu" "Fri"] [10 20 15 25 18]))
 (assert (> (length bar-png) 0) "bar chart produces bytes")
 
-(def bar-opts (plt:bar ["A" "B"] [5 10]
-                       {:title "Sales" :y-label "Count" :color :green}))
+(def bar-opts
+  (plt:bar ["A" "B"] [5 10] {:title "Sales" :y-label "Count" :color :green}))
 (assert (> (length bar-opts) 0) "bar chart with opts")
 
 ## Labels/values length mismatch → error
@@ -72,23 +73,26 @@
 
 # ── Multi-series chart ────────────────────────────────────────────────
 
-(def multi (plt:chart {:title "Multi"
-                       :x-label "X" :y-label "Y"
-                       :series [{:type :line :label "Line A"
-                                 :data [[1 10] [2 20] [3 15]]}
-                                {:type :scatter :label "Points"
-                                 :data [[1 15] [2 18] [3 22]]}]}))
+(def multi
+  (plt:chart {:title "Multi"
+              :x-label "X"
+              :y-label "Y"
+              :series [{:type :line :label "Line A" :data [[1 10] [2 20] [3 15]]}
+                       {:type :scatter
+                        :label "Points"
+                        :data [[1 15] [2 18] [3 22]]}]}))
 (assert (> (length multi) 0) "multi-series chart produces bytes")
 
 ## Three-series with colors
-(def tri (plt:chart {:series [{:type :line :data [[0 0] [1 1]] :color :red}
-                              {:type :line :data [[0 1] [1 0]] :color :blue}
-                              {:type :area :data [[0 0.5] [1 0.5]] :color :green}]}))
+(def tri
+  (plt:chart {:series [{:type :line :data [[0 0] [1 1]] :color :red}
+                       {:type :line :data [[0 1] [1 0]] :color :blue}
+                       {:type :area :data [[0 0.5] [1 0.5]] :color :green}]}))
 (assert (> (length tri) 0) "three-series chart with explicit colors")
 
 ## SVG multi-series
-(def multi-svg (plt:chart {:format :svg
-                           :series [{:type :line :data [[1 1] [2 2]]}]}))
+(def multi-svg
+  (plt:chart {:format :svg :series [{:type :line :data [[1 1] [2 2]]}]}))
 (assert (string? multi-svg) "multi-series SVG returns string")
 
 # ── An area's outline, and the legend's place ────────────────────────
@@ -97,8 +101,10 @@
 ## outline in the color itself. The fill is written `fill=`, so a stroke in
 ## the color is the outline. The counter-factual is a fill that covers most of
 ## a chart: its outline traces every gap in it.
-(def red-area {:type :area :color "#d62728"
-               :data [[0 0] [0 1] [1 1] [1 0] [2 0] [2 1] [3 1] [3 0]]})
+(def red-area
+  {:type :area
+   :color "#d62728"
+   :data [[0 0] [0 1] [1 1] [1 0] [2 0] [2 1] [3 1] [3 0]]})
 (def outlined (plt:chart {:format :svg :series [red-area]}))
 (assert (string/contains? outlined "stroke=\"#D62728\"")
         "an area strokes its outline")
@@ -118,30 +124,30 @@
     (assign open found)
     (assign found (string/find svg "<text x=\"" (+ found 1))))
   (when (not (nil? open))
-    (def number
-      (fn [key]
-        (def start (+ (string/find svg (string key "=\"") open)
-                      (length key) 2))
-        (parse-float (slice svg start (string/find svg "\"" start)))))
-    [(number "x") (number "y")]))
+    (let [number (fn [key]
+                   (def start
+                     (+ (string/find svg (string key "=\"") open) (length key) 2))
+                   (parse-float (slice svg start (string/find svg "\"" start))))]
+      [(number "x") (number "y")])))
 
 ## The legend stands at the middle of the right edge unless `:legend` places
 ## it, and a place it names nowhere is refused rather than read as the
 ## default. The counter-factual is a chart that drops the place: its legend
 ## sits over the right of the data whatever the caller asked.
-(def labelled {:format :svg :width 400 :height 300
-               :series [{:type :line :label "legend-a" :data [[0 0] [1 1]]}]})
+(def labelled
+  {:format :svg
+   :width 400
+   :height 300
+   :series [{:type :line :label "legend-a" :data [[0 0] [1 1]]}]})
 (def right (legend-at (plt:chart labelled) "legend-a"))
 (assert (> (get (or right [0 0]) 0) 200) "a legend stands at the right")
-(def left
-  (legend-at (plt:chart (put labelled :legend :upper-left)) "legend-a"))
+(def left (legend-at (plt:chart (put labelled :legend :upper-left)) "legend-a"))
 (assert (< (get (or left [400 300]) 0) 200)
         "and at the left where :legend is :upper-left")
 (assert (< (get (or left [400 300]) 1) (get (or right [0 0]) 1))
         "and above where it stood by default")
 (assert (not (string/contains? (plt:chart (put labelled :legend false))
-                               "legend-a"))
-        "and nowhere where :legend is false")
+                               "legend-a")) "and nowhere where :legend is false")
 (def [placed? _] (protect (plt:chart (put labelled :legend :sideways))))
 (assert (not placed?) "a :legend that names no place is refused")
 
