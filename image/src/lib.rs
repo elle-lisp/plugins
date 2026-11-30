@@ -162,8 +162,8 @@ static PRIMITIVES: &[EllePrimDef] = &[
     // I/O
     EllePrimDef::exact("image/read", io::prim_read, SIG_ERROR, 1, "Read an image from a file path. Returns an immutable image.", "image", "(image/read \"photo.jpg\")"),
     EllePrimDef::exact("image/write", io::prim_write, SIG_ERROR, 2, "Write an image to a file. Format is inferred from extension.", "image", "(image/write img \"out.png\")"),
-    EllePrimDef::exact("image/decode", io::prim_decode, SIG_ERROR, 2, "Decode an image from bytes with a specified format keyword (:png :jpeg :gif :webp :tiff :bmp :ico :qoi).", "image", "(image/decode raw-bytes :png)"),
-    EllePrimDef::exact("image/encode", io::prim_encode, SIG_ERROR, 2, "Encode an image to bytes in the specified format. Returns bytes.", "image", "(image/encode img :png)"),
+    EllePrimDef::exact("image/from-bytes", io::prim_from_bytes, SIG_ERROR, 2, "Decode an image from bytes with a specified format keyword (:png :jpeg :gif :webp :tiff :bmp :ico :qoi).", "image", "(image/from-bytes raw-bytes :png)"),
+    EllePrimDef::exact("image/to-bytes", io::prim_to_bytes, SIG_ERROR, 2, "Encode an image to bytes in the specified format. Returns bytes.", "image", "(image/to-bytes img :png)"),
     // Introspection
     EllePrimDef::exact("image/width", inspect::prim_width, SIG_OK, 1, "Return the width of an image in pixels.", "image", "(image/width img)"),
     EllePrimDef::exact("image/height", inspect::prim_height, SIG_OK, 1, "Return the height of an image in pixels.", "image", "(image/height img)"),

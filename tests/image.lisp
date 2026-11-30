@@ -82,10 +82,10 @@
 
 # ── Encode / Decode roundtrip ────────────────────────────────────────
 
-(def png-bytes (img:encode red-img :png))
-(assert (> (length png-bytes) 0) "encode produces bytes")
+(def png-bytes (img:to-bytes red-img :png))
+(assert (> (length png-bytes) 0) "to-bytes produces bytes")
 
-(def decoded (img:decode png-bytes :png))
+(def decoded (img:from-bytes png-bytes :png))
 (assert (= (img:dimensions decoded) [2 2]) "decode roundtrip dimensions")
 (assert (= (img:get-pixel decoded 0 0) [255 0 0 255]) "decode roundtrip pixel")
 
