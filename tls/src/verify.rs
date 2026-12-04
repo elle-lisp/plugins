@@ -1,10 +1,25 @@
 //! The `:no-verify` certificate verifier.
 
+use rustls::crypto::CryptoProvider;
+use rustls::SignatureScheme;
+
 /// Accepts every server certificate. Selected by `:no-verify`, which the
 /// docs restrict to development, and reachable only through rustls's
 /// `dangerous()` builder.
 #[derive(Debug)]
-pub struct NoVerifier;
+pub struct NoVerifier {
+    /// The schemes the config's provider can verify, which the ClientHello
+    /// advertises even though this verifier checks nothing.
+    schemes: Vec<SignatureScheme>,
+}
+
+impl NoVerifier {
+    pub fn new(provider: &CryptoProvider) -> Self {
+        NoVerifier {
+            schemes: provider.signature_verification_algorithms.supported_schemes(),
+        }
+    }
+}
 
 impl rustls::client::danger::ServerCertVerifier for NoVerifier {
     fn verify_server_cert(
@@ -36,9 +51,7 @@ impl rustls::client::danger::ServerCertVerifier for NoVerifier {
         Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
     }
 
-    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        crate::ring_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.schemes.clone()
     }
 }

@@ -6,6 +6,7 @@
 
 use crate::api;
 use elle_plugin::{ElleCtx, ElleResult, ElleValue};
+use rustls::crypto::CryptoProvider;
 use rustls::server::WebPkiClientVerifier;
 use rustls::{ClientConfig, RootCertStore, ServerConfig};
 use rustls_native_certs::load_native_certs;
@@ -54,6 +55,16 @@ impl ConfigError {
 }
 
 type Result<T> = std::result::Result<T, ConfigError>;
+
+// ---------------------------------------------------------------------------
+// Crypto provider
+// ---------------------------------------------------------------------------
+
+/// The provider every config here is built on: aws-lc-rs, which offers the
+/// hybrid X25519MLKEM768 ahead of the classical groups.
+fn provider() -> Arc<CryptoProvider> {
+    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
+}
 
 // ---------------------------------------------------------------------------
 // PEM files
@@ -214,16 +225,20 @@ impl ClientOpts {
 
     /// Build the rustls client config these options describe.
     pub fn build(self) -> Result<Arc<ClientConfig>> {
+        let provider = provider();
+        let versions = ClientConfig::builder_with_provider(Arc::clone(&provider))
+            .with_safe_default_protocol_versions()
+            .map_err(|e| ConfigError::tls(format!("protocol versions: {}", e)))?;
         let builder = if self.no_verify {
-            ClientConfig::builder()
+            versions
                 .dangerous()
-                .with_custom_certificate_verifier(Arc::new(crate::verify::NoVerifier))
+                .with_custom_certificate_verifier(Arc::new(crate::verify::NoVerifier::new(&provider)))
         } else {
             let roots = match &self.ca_file {
                 Some(path) => read_roots(path, "ca-file")?,
                 None => native_roots()?,
             };
-            ClientConfig::builder().with_root_certificates(roots)
+            versions.with_root_certificates(roots)
         };
         let mut config = match &self.client_auth {
             Some((cert_path, key_path)) => {
@@ -266,15 +281,20 @@ impl ServerOpts {
     pub fn build(self, cert_path: &str, key_path: &str) -> Result<Arc<ServerConfig>> {
         let chain = read_certs(cert_path, "cert-path")?;
         let key = read_key(key_path, "key-path")?;
+        let provider = provider();
+        let versions = ServerConfig::builder_with_provider(Arc::clone(&provider))
+            .with_safe_default_protocol_versions()
+            .map_err(|e| ConfigError::tls(format!("protocol versions: {}", e)))?;
         let builder = match &self.client_ca {
             Some(path) => {
                 let roots = read_roots(path, "client-ca")?;
-                let verifier = WebPkiClientVerifier::builder(Arc::new(roots))
-                    .build()
-                    .map_err(|e| ConfigError::tls(format!("client-ca error: {}", e)))?;
-                ServerConfig::builder().with_client_cert_verifier(verifier)
+                let verifier =
+                    WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider)
+                        .build()
+                        .map_err(|e| ConfigError::tls(format!("client-ca error: {}", e)))?;
+                versions.with_client_cert_verifier(verifier)
             }
-            None => ServerConfig::builder().with_no_client_auth(),
+            None => versions.with_no_client_auth(),
         };
         let mut config = builder
             .with_single_cert(chain, key)

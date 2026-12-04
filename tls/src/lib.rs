@@ -85,25 +85,6 @@ pub struct TlsServerConfig {
 
 elle_plugin::define_plugin!("tls/", &PRIMITIVES);
 
-// rustls needs a process-global crypto provider before any connection or
-// config is built. define_plugin! generates elle_plugin_init and offers no
-// hook for custom init code, so install the provider on first use instead.
-// Every call after the first returns Err, which is what we want to ignore.
-fn ensure_provider() {
-    let _ = ring_provider().install_default();
-}
-
-/// The *ring* crypto provider, the one this plugin builds against.
-///
-/// rustls 0.23.48 deprecates `ring::default_provider` because *ring* has no
-/// post-quantum key exchange. The plugin keeps *ring* until it chooses
-/// another provider, and this function is the one place that allows the
-/// deprecation.
-#[allow(deprecated)]
-pub(crate) fn ring_provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::ring::default_provider()
-}
-
 // ---------------------------------------------------------------------------
 // Helper functions
 // ---------------------------------------------------------------------------
@@ -284,7 +265,6 @@ fn drive_state_machine(ctx: *mut ElleCtx, state: &TlsState, new_data: &[u8]) -> 
 
 extern "C" fn prim_tls_client_state(ctx: *mut ElleCtx, args: *const ElleValue, nargs: usize) -> ElleResult {
     let a = api();
-    ensure_provider();
     let name = "tls/client-state";
     let v0 = unsafe { a.arg(args, nargs, 0) };
     let hostname = match a.get_string(v0) {
@@ -500,7 +480,6 @@ extern "C" fn prim_tls_write_plaintext(ctx: *mut ElleCtx, args: *const ElleValue
 
 extern "C" fn prim_tls_server_config(ctx: *mut ElleCtx, args: *const ElleValue, nargs: usize) -> ElleResult {
     let a = api();
-    ensure_provider();
     let name = "tls/server-config";
     let v0 = unsafe { a.arg(args, nargs, 0) };
     let cert_path = match a.get_string(v0) { Some(s) => s.to_string(), None => return a.err(ctx, "type-error", &format!("{}: expected string for cert-path, got {}", name, a.type_name(v0))) };
@@ -518,7 +497,6 @@ extern "C" fn prim_tls_server_config(ctx: *mut ElleCtx, args: *const ElleValue, 
 
 extern "C" fn prim_tls_server_state(ctx: *mut ElleCtx, args: *const ElleValue, nargs: usize) -> ElleResult {
     let a = api();
-    ensure_provider();
     let name = "tls/server-state";
     let v0 = unsafe { a.arg(args, nargs, 0) };
     let server_config = match a.get_external::<TlsServerConfig>(v0, "tls-server-config") {
