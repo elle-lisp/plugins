@@ -49,9 +49,8 @@ fn rgba(v: ElleValue, width: usize, height: usize) -> Result<Vec<u8>, Refusal> {
         Ok(bytes.to_vec())
     } else if layout(3) == Some(bytes.len()) {
         let mut out = Vec::with_capacity(bytes.len() / 3 * 4);
-        for px in bytes.chunks_exact(3) {
-            out.extend_from_slice(px);
-            out.push(255);
+        for &[r, g, b] in bytes.as_chunks::<3>().0 {
+            out.extend_from_slice(&[r, g, b, 255]);
         }
         Ok(out)
     } else {
