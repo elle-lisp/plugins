@@ -5,6 +5,7 @@
 //! elle understands.
 
 use crate::api;
+use crate::profile::Profile;
 use elle_plugin::{ElleCtx, ElleResult, ElleValue};
 use rustls::crypto::CryptoProvider;
 use rustls::server::WebPkiClientVerifier;
@@ -55,16 +56,6 @@ impl ConfigError {
 }
 
 type Result<T> = std::result::Result<T, ConfigError>;
-
-// ---------------------------------------------------------------------------
-// Crypto provider
-// ---------------------------------------------------------------------------
-
-/// The provider every config here is built on: aws-lc-rs, which offers the
-/// hybrid X25519MLKEM768 ahead of the classical groups.
-fn provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
-}
 
 // ---------------------------------------------------------------------------
 // PEM files
@@ -185,12 +176,40 @@ fn opt_alpn(opts: ElleValue, key: &str, default: &[&str]) -> Result<Vec<Vec<u8>>
     Ok(out)
 }
 
+/// Read the `:profile` option. An absent key means `Profile::Default`.
+fn opt_profile(ctx: *mut ElleCtx, opts: ElleValue) -> Result<Profile> {
+    let a = api();
+    let field = a.get_struct_field(opts, "profile");
+    if a.check_nil(field) {
+        return Ok(Profile::Default);
+    }
+    if !a.check_keyword(field) {
+        return Err(ConfigError::wrong_type(format!(
+            ":profile must be a keyword, got {}",
+            a.type_name(field)
+        )));
+    }
+    let name = a.get_keyword_name(ctx, field).unwrap_or("");
+    Profile::named(name).ok_or_else(|| {
+        ConfigError::value(format!(
+            ":profile must be {}, got :{}",
+            Profile::NAMES,
+            name
+        ))
+    })
+}
+
+fn version_error(e: rustls::Error) -> ConfigError {
+    ConfigError::tls(format!("protocol versions: {}", e))
+}
+
 /// Options for `tls/client-state`.
 pub struct ClientOpts {
     no_verify: bool,
     ca_file: Option<String>,
     client_auth: Option<(String, String)>,
     alpn: Vec<Vec<u8>>,
+    profile: Profile,
 }
 
 impl ClientOpts {
@@ -198,7 +217,12 @@ impl ClientOpts {
     ///
     /// # Safety
     /// `args` must point to a valid array of at least `nargs` elements.
-    pub unsafe fn parse(args: *const ElleValue, nargs: usize, idx: usize) -> Result<Self> {
+    pub unsafe fn parse(
+        ctx: *mut ElleCtx,
+        args: *const ElleValue,
+        nargs: usize,
+        idx: usize,
+    ) -> Result<Self> {
         let a = api();
         let opts = unsafe { optional(args, nargs, idx) };
         let cert = opt_string(opts, "client-cert");
@@ -220,15 +244,16 @@ impl ClientOpts {
             ca_file: opt_string(opts, "ca-file"),
             client_auth,
             alpn: opt_alpn(opts, "alpn", &[DEFAULT_ALPN])?,
+            profile: opt_profile(ctx, opts)?,
         })
     }
 
     /// Build the rustls client config these options describe.
     pub fn build(self) -> Result<Arc<ClientConfig>> {
-        let provider = provider();
+        let provider: Arc<CryptoProvider> = Arc::new(self.profile.provider());
         let versions = ClientConfig::builder_with_provider(Arc::clone(&provider))
-            .with_safe_default_protocol_versions()
-            .map_err(|e| ConfigError::tls(format!("protocol versions: {}", e)))?;
+            .with_protocol_versions(self.profile.versions())
+            .map_err(version_error)?;
         let builder = if self.no_verify {
             versions
                 .dangerous()
@@ -259,6 +284,7 @@ impl ClientOpts {
 pub struct ServerOpts {
     client_ca: Option<String>,
     alpn: Vec<Vec<u8>>,
+    profile: Profile,
 }
 
 impl ServerOpts {
@@ -266,13 +292,19 @@ impl ServerOpts {
     ///
     /// # Safety
     /// `args` must point to a valid array of at least `nargs` elements.
-    pub unsafe fn parse(args: *const ElleValue, nargs: usize, idx: usize) -> Result<Self> {
+    pub unsafe fn parse(
+        ctx: *mut ElleCtx,
+        args: *const ElleValue,
+        nargs: usize,
+        idx: usize,
+    ) -> Result<Self> {
         let opts = unsafe { optional(args, nargs, idx) };
         Ok(ServerOpts {
             client_ca: opt_string(opts, "client-ca"),
             // A server that offers nothing accepts whatever the client asks
             // for, which is what every caller before ALPN expected.
             alpn: opt_alpn(opts, "alpn", &[])?,
+            profile: opt_profile(ctx, opts)?,
         })
     }
 
@@ -281,10 +313,10 @@ impl ServerOpts {
     pub fn build(self, cert_path: &str, key_path: &str) -> Result<Arc<ServerConfig>> {
         let chain = read_certs(cert_path, "cert-path")?;
         let key = read_key(key_path, "key-path")?;
-        let provider = provider();
+        let provider: Arc<CryptoProvider> = Arc::new(self.profile.provider());
         let versions = ServerConfig::builder_with_provider(Arc::clone(&provider))
-            .with_safe_default_protocol_versions()
-            .map_err(|e| ConfigError::tls(format!("protocol versions: {}", e)))?;
+            .with_protocol_versions(self.profile.versions())
+            .map_err(version_error)?;
         let builder = match &self.client_ca {
             Some(path) => {
                 let roots = read_roots(path, "client-ca")?;

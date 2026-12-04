@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 mod config;
 mod negotiated;
+mod profile;
 mod verify;
 
 use config::{ClientOpts, ServerOpts};
@@ -273,7 +274,7 @@ extern "C" fn prim_tls_client_state(ctx: *mut ElleCtx, args: *const ElleValue, n
         None => return a.err(ctx, "type-error", &format!("{}: expected string for hostname, got {}", name, a.type_name(v0))),
     };
 
-    let opts = match unsafe { ClientOpts::parse(args, nargs, 1) } {
+    let opts = match unsafe { ClientOpts::parse(ctx, args, nargs, 1) } {
         Ok(o) => o, Err(e) => return e.into_result(ctx, name),
     };
     let config = match opts.build() {
@@ -486,7 +487,7 @@ extern "C" fn prim_tls_server_config(ctx: *mut ElleCtx, args: *const ElleValue, 
     let v1 = unsafe { a.arg(args, nargs, 1) };
     let key_path = match a.get_string(v1) { Some(s) => s.to_string(), None => return a.err(ctx, "type-error", &format!("{}: expected string for key-path, got {}", name, a.type_name(v1))) };
 
-    let opts = match unsafe { ServerOpts::parse(args, nargs, 2) } {
+    let opts = match unsafe { ServerOpts::parse(ctx, args, nargs, 2) } {
         Ok(o) => o, Err(e) => return e.into_result(ctx, name),
     };
     let config = match opts.build(&cert_path, &key_path) {
