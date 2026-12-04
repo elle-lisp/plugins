@@ -37,13 +37,15 @@
 (def handshake-complete?-fn (get plugin :handshake-complete?))
 (def write-plaintext-fn (get plugin :write-plaintext))
 (def alpn-protocol-fn (get plugin :alpn-protocol))
+(def negotiated-fn (get plugin :negotiated))
 (def close-notify-fn (get plugin :close-notify))
 
 ## ── The registered primitive table ────────────────────────────────
 
 (each k in [:client-state :server-config :server-state :process :get-outgoing
             :get-plaintext :read-plaintext :plaintext-indexof
-            :handshake-complete? :write-plaintext :alpn-protocol :close-notify]
+            :handshake-complete? :write-plaintext :alpn-protocol :negotiated
+            :close-notify]
   (assert (not (nil? (get plugin k)))
           (string "tls: plugin must export " (string k))))
 
@@ -61,7 +63,9 @@
   (assert (= (length (get-outgoing-fn st)) 0)
           "tls/get-outgoing: draining twice yields nothing the second time")
   (assert (not (handshake-complete?-fn st))
-          "tls/handshake-complete?: false with no peer to answer"))
+          "tls/handshake-complete?: false with no peer to answer")
+  (assert (nil? (negotiated-fn st))
+          "tls/negotiated: nil before the handshake completes"))
 
 ## ── Handshake driver ──────────────────────────────────────────────
 
@@ -251,6 +255,38 @@
 
         (println "tls: ALPN negotiation PASSED")))))
 
+## ── Negotiated parameters ─────────────────────────────────────────
+##
+## Two sides of this plugin agree on the hybrid post-quantum group, and both
+## report it under its IANA name.
+##
+## Counter-factual: on rustls's ring backend the group is "x25519", because
+## ring has no ML-KEM; a handshake still completes, so only this assertion
+## sees the difference. The suite name catches the other mistake: rustls
+## spells it TLS13_AES_256_GCM_SHA384, and IANA drops the 13.
+
+(with-temp-dir scratch
+  (let [cert-path (path/join scratch "cert.pem")
+        key-path (path/join scratch "key.pem")
+        gen (self-signed cert-path key-path "localhost")]
+    (if (not (= gen 0))
+      (println "SKIP: openssl not available; negotiated parameter tests skipped")
+      (let [config (server-config-fn cert-path key-path)
+            [c s] (connected config {:no-verify true})
+            agreed (negotiated-fn c)]
+        (assert (= agreed:key-exchange "X25519MLKEM768")
+                (string "tls/negotiated: expected X25519MLKEM768, got "
+                        (string agreed:key-exchange)))
+        (assert (= agreed:version "TLSv1.3")
+                (string "tls/negotiated: expected TLSv1.3, got "
+                        (string agreed:version)))
+        (assert (= agreed:cipher-suite "TLS_AES_256_GCM_SHA384")
+                (string "tls/negotiated: expected TLS_AES_256_GCM_SHA384, got "
+                        (string agreed:cipher-suite)))
+        (assert (= (negotiated-fn s) agreed)
+                "tls/negotiated: the server reports what the client reports")
+        (println "tls: negotiated parameters PASSED")))))
+
 ## ── Mutual TLS ────────────────────────────────────────────────────
 ##
 ## The server names a CA in :client-ca, which makes it demand a client
@@ -361,6 +397,12 @@
           (string "tls/alpn-protocol: a string argument is :type-error, got "
                   (string (get err :error)))))
 
+(let [[ok? err] (protect (negotiated-fn "not-a-state"))]
+  (assert (not ok?) "tls/negotiated: a string argument must signal")
+  (assert (= (get err :error) :type-error)
+          (string "tls/negotiated: a string argument is :type-error, got "
+                  (string (get err :error)))))
+
 (println "tls: option validation PASSED")
 
 ## ── Error cases ───────────────────────────────────────────────────
@@ -447,7 +489,7 @@
 
 (defn negotiate [opts]
   "Handshake against net-host with the given client options.
-   Returns the protocol agreed via ALPN."
+   Returns the client state machine, its handshake complete."
   (let [port (tcp/connect net-host 443)
         st (client-state-fn net-host opts)]
     (defer
@@ -455,17 +497,24 @@
       (socket-handshake port st)
       (assert (handshake-complete?-fn st)
               "tls: the handshake against a real server must complete")
-      (alpn-protocol-fn st))))
+      st)))
 
-(let [agreed (negotiate {:alpn ["h2" "http/1.1"]})]
+(let [st (negotiate {:alpn ["h2" "http/1.1"]})
+      agreed (alpn-protocol-fn st)]
   (assert (= agreed "h2")
-          (string "tls: " net-host " must negotiate h2, got " (string agreed))))
+          (string "tls: " net-host " must negotiate h2, got " (string agreed)))
+  ## Another TLS stack has to accept the hybrid key share this plugin sends,
+  ## which no in-process handshake can show.
+  (let [kx (get (negotiated-fn st) :key-exchange)]
+    (assert (= kx "X25519MLKEM768")
+            (string "tls: " net-host " must agree X25519MLKEM768, got "
+                    (string kx)))))
 
 ## No :alpn option means the historical default, ["http/1.1"], which the
 ## same server answers with http/1.1.
-(let [agreed (negotiate {})]
+(let [agreed (alpn-protocol-fn (negotiate {}))]
   (assert (= agreed "http/1.1")
           (string "tls: the default offer must negotiate http/1.1, got "
                   (string agreed))))
 
-(println "tls: ALPN against a real server PASSED")
+(println "tls: a real server PASSED")
