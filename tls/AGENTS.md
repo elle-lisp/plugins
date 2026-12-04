@@ -12,6 +12,18 @@ in Elle code using `port/read` and `port/write` on native TCP ports.
 This is the same pattern as `lib/dns.lisp` — a multi-step protocol driven
 entirely in Elle, with native I/O primitives handling the network.
 
+## Key exchange
+
+Every config runs on rustls's `aws-lc-rs` backend with its post-quantum
+preference. A client offers the hybrid X25519MLKEM768 first, then the
+classical X25519, P-256 and P-384. A server picks the hybrid whenever the
+client offers it. A peer without ML-KEM still completes the handshake, on a
+classical group.
+
+The hybrid key is secret while either X25519 or ML-KEM-768 holds. A recorded
+session therefore stays secret after a quantum computer breaks X25519.
+`tls/negotiated` reports the group that a handshake used.
+
 ## Data structures
 
 ### `TlsState` (type_name: `"tls-state"`)
@@ -50,6 +62,7 @@ pub struct TlsServerConfig {
 | `tls/plaintext-indexof` | 2 | silent | int or nil | Scan for byte without draining |
 | `tls/handshake-complete?` | 1 | silent | bool | Check handshake status |
 | `tls/alpn-protocol` | 1 | errors | string or nil | Protocol agreed via ALPN |
+| `tls/negotiated` | 1 | silent | struct or nil | Version, cipher suite and key exchange agreed |
 | `tls/close-notify` | 1 | errors | `{:outgoing bytes}` | Encode close_notify alert bytes |
 
 The "silent" primitives above still raise `:type-error` when handed
@@ -102,6 +115,22 @@ before then or when no protocol was agreed.
 When both sides configure ALPN but share no protocol, rustls fails the
 handshake with a `no_application_protocol` alert. This surfaces as a
 `:tls-error` from `tls/process`, not as a nil protocol.
+
+## Negotiated parameters
+
+`tls/negotiated` returns nil until the handshake is complete. After that,
+it returns the same struct on both sides:
+
+| Key | Value | Example |
+|-----|-------|---------|
+| `:version` | string | `"TLSv1.3"`, `"TLSv1.2"` |
+| `:cipher-suite` | string | `"TLS_AES_256_GCM_SHA384"` |
+| `:key-exchange` | string or nil | `"X25519MLKEM768"`, `"x25519"` |
+
+Each name is the spelling of the IANA TLS registry, not the spelling of
+rustls. A code point that this plugin cannot name reads as four hex digits,
+for example `"0x11ec"`. `:key-exchange` is nil after a resumed TLS 1.2
+handshake, because a resumed TLS 1.2 handshake exchanges no key.
 
 ## Status keywords from `tls/process`
 
@@ -162,14 +191,9 @@ handshake with a `no_application_protocol` alert. This surfaces as a
    `port/close` on the TCP port. `lib/tls.lisp`'s `tls/close` does this
    automatically.
 
-6. **Crypto provider is global.** `define_plugin!` generates
-   `elle_plugin_init` and offers no hook for custom init code, so
-   `ring_provider().install_default()` runs lazily instead —
-   `ensure_provider()` at the top of every primitive that builds a
-   connection or a config. Every call after the first returns `Err`,
-   which is ignored. rustls 0.23.48 deprecates `ring::default_provider`,
-   because *ring* has no post-quantum key exchange. `ring_provider()` is
-   the one call site, and it allows the deprecation.
+6. **Each config names its crypto provider.** Every `ClientConfig` and
+   `ServerConfig` is built with `builder_with_provider`. The plugin installs
+   no process-wide default provider and never reads one.
 
 7. **Server config is immutable after creation.** `TlsServerConfig` wraps
    `Arc<ServerConfig>`. Multiple `tls/server-state` calls clone the Arc cheaply.
@@ -190,4 +214,4 @@ handshake with a `no_application_protocol` alert. This surfaces as a
 | `src/lib.rs` | State structs, drive loop, primitives, entry point |
 | `src/config.rs` | Option parsing and rustls config construction |
 | `src/verify.rs` | The `:no-verify` certificate verifier |
-| `../tests/tls.lisp` | Integration tests — a client and a server state machine wired to each other in process, plus one ALPN handshake over a socket |
+| `../tests/tls.lisp` | Integration tests — a client and a server state machine wired to each other in process, plus handshakes with a public server over a socket |

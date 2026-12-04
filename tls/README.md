@@ -1,7 +1,8 @@
 # elle-tls
 
 TLS support for Elle via rustls. Provides TLS 1.2 and 1.3 for both client
-and server.
+and server, with the hybrid post-quantum key exchange X25519MLKEM768
+preferred. [AGENTS.md](AGENTS.md) says how the plugin chooses a group.
 
 ## Installation
 
@@ -14,8 +15,7 @@ cargo build -p elle-tls --release
 Load it in Elle:
 
 ```lisp
-(import-file "target/release/libelle_tls.so")
-(def tls ((import-file "lib/tls.lisp")))
+(def tls ((import "std/tls") (import "plugin/tls")))
 ```
 
 ## Quick start
@@ -23,7 +23,7 @@ Load it in Elle:
 ### HTTPS client
 
 ```lisp
-(let [[conn (tls:connect "example.com" 443)]]
+(let [conn (tls:connect "example.com" 443)]
   (defer (tls:close conn)
     (tls:write conn "GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
     (println (string (tls:read-all conn)))))
@@ -32,7 +32,7 @@ Load it in Elle:
 ### Stream processing
 
 ```lisp
-(let [[conn (tls:connect "api.example.com" 443)]]
+(let [conn (tls:connect "api.example.com" 443)]
   (defer (tls:close conn)
     (tls:write conn "GET /data HTTP/1.1\r\nHost: api.example.com\r\nConnection: close\r\n\r\n")
     (stream/for-each println (tls:lines conn))))
@@ -41,14 +41,14 @@ Load it in Elle:
 ### TLS server
 
 ```lisp
-(let [[config (tls:server-config "cert.pem" "key.pem")]
-      [listener (tcp/listen "0.0.0.0" 8443)]]
+(let [config (tls:server-config "cert.pem" "key.pem")
+      listener (tcp/listen "0.0.0.0" 8443)]
   (forever
-    (let [[conn (tls:accept listener config)]]
+    (let [conn (tls:accept listener config)]
       (ev/spawn
         (fn []
           (defer (tls:close conn)
-            (let [[line (tls:read-line conn)]]
+            (let [line (tls:read-line conn)]
               (tls:write conn (concat "echo: " line)))))))))
 ```
 
@@ -62,6 +62,7 @@ Load it in Elle:
 | `tls:accept listener config` | tls-conn | Accept TLS connection |
 | `tls:server-config cert key [opts]` | tls-server-config | Build server config |
 | `tls:alpn-protocol conn` | string or nil | Protocol agreed via ALPN |
+| `tls:negotiated conn` | struct | Version, cipher suite and key exchange agreed |
 | `tls:close conn` | nil | Send close_notify, close TCP |
 
 ### Data transfer
@@ -104,9 +105,17 @@ error. Pass `:alpn []` to send no ALPN extension.
 ### HTTP/2 over ALPN
 
 ```lisp
-(let [[conn (tls:connect "example.com" 443 {:alpn ["h2" "http/1.1"]})]]
+(let [conn (tls:connect "example.com" 443 {:alpn ["h2" "http/1.1"]})]
   (defer (tls:close conn)
     (println (tls:alpn-protocol conn))))   # => "h2"
+```
+
+### Post-quantum key exchange
+
+```lisp
+(let [conn (tls:connect "www.google.com" 443)]
+  (defer (tls:close conn)
+    (println (get (tls:negotiated conn) :key-exchange))))   # => "X25519MLKEM768"
 ```
 
 ## Compatibility matrix
