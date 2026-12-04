@@ -287,6 +287,75 @@
                 "tls/negotiated: the server reports what the client reports")
         (println "tls: negotiated parameters PASSED")))))
 
+## ── Profiles ──────────────────────────────────────────────────────
+##
+## A client of one profile against a server of another, both ends this
+## plugin. The handshake agrees a group that both profiles allow, or fails
+## when they share none.
+##
+## Counter-factual: a plugin that ignores :profile agrees X25519MLKEM768 for
+## every pair, so the :cnsa2 pair and both refusals catch it.
+
+(with-temp-dir scratch
+  (let [cert-path (path/join scratch "cert.pem")
+        key-path (path/join scratch "key.pem")
+        gen (self-signed cert-path key-path "localhost")]
+    (if (not (= gen 0))
+      (println "SKIP: openssl not available; profile tests skipped")
+      (let [config-of (fn [profile]
+                        (server-config-fn cert-path key-path {:profile profile}))
+            agreed (fn [server-profile client-profile]
+                     (let [[c _] (connected (config-of server-profile)
+                                   {:no-verify true :profile client-profile})]
+                       (negotiated-fn c)))
+            refused (fn [server-profile client-profile]
+                      (let [[ok? err] (protect
+                                        (connected (config-of server-profile)
+                                          {:no-verify true
+                                           :profile client-profile}))]
+                        (assert (not ok?)
+                                (string "tls: a " client-profile
+                                        " client and a " server-profile
+                                        " server must not agree"))
+                        (assert (= (get err :error) :tls-error)
+                                (string "tls: a " client-profile
+                                        " client and a " server-profile
+                                        " server fail with :tls-error, got "
+                                        (string (get err :error))))))]
+        (let [cnsa2 (agreed :cnsa2 :cnsa2)]
+          (assert (= cnsa2
+                     {:version "TLSv1.3"
+                      :cipher-suite "TLS_AES_256_GCM_SHA384"
+                      :key-exchange "MLKEM1024"})
+                  (string "tls: two :cnsa2 ends agree ML-KEM-1024 and AES-256, got "
+                          (string cnsa2))))
+        (each [server-profile client-profile kx] in [[:default :default
+                                                      "X25519MLKEM768"]
+                                                     [:default :post-quantum
+                                                      "X25519MLKEM768"]
+                                                     [:post-quantum :default
+                                                      "X25519MLKEM768"]
+                                                     [:post-quantum :cnsa2
+                                                      "MLKEM1024"]
+                                                     ## The client's first key share is the hybrid, but it lists
+                                                     ## MLKEM1024 too, so the server asks for that share again.
+                                                     [:cnsa2 :post-quantum
+                                                      "MLKEM1024"]]
+          (let [got (get (agreed server-profile client-profile) :key-exchange)]
+            (assert (= got kx)
+                    (string "tls: a " client-profile " client and a "
+                            server-profile " server agree " kx ", got "
+                            (string got)))))
+        (refused :default :cnsa2)
+        (refused :cnsa2 :default)
+
+        (let [[ok? err] (protect (config-of :fips))]
+          (assert (not ok?) "tls/server-config: an unknown :profile must signal")
+          (assert (= (get err :error) :value-error)
+                  (string "tls/server-config: an unknown :profile is :value-error, got "
+                          (string (get err :error)))))
+        (println "tls: profiles PASSED")))))
+
 ## ── Mutual TLS ────────────────────────────────────────────────────
 ##
 ## The server names a CA in :client-ca, which makes it demand a client
@@ -395,6 +464,18 @@
   (assert (not ok?) "tls/alpn-protocol: a string argument must signal")
   (assert (= (get err :error) :type-error)
           (string "tls/alpn-protocol: a string argument is :type-error, got "
+                  (string (get err :error)))))
+
+(let [[ok? err] (protect (client-state-fn "example.com" {:profile "cnsa2"}))]
+  (assert (not ok?) "tls/client-state: a string :profile must signal")
+  (assert (= (get err :error) :type-error)
+          (string "tls/client-state: a string :profile is :type-error, got "
+                  (string (get err :error)))))
+
+(let [[ok? err] (protect (client-state-fn "example.com" {:profile :fips}))]
+  (assert (not ok?) "tls/client-state: an unknown :profile must signal")
+  (assert (= (get err :error) :value-error)
+          (string "tls/client-state: an unknown :profile is :value-error, got "
                   (string (get err :error)))))
 
 (let [[ok? err] (protect (negotiated-fn "not-a-state"))]
@@ -517,4 +598,78 @@
           (string "tls: the default offer must negotiate http/1.1, got "
                   (string agreed))))
 
+## A :post-quantum client offers no classical group, and a server with
+## ML-KEM still agrees.
+(let [kx (get (negotiated-fn (negotiate {:profile :post-quantum})) :key-exchange)]
+  (assert (= kx "X25519MLKEM768")
+          (string "tls: a :post-quantum client must agree X25519MLKEM768 with "
+                  net-host ", got " (string kx))))
+
 (println "tls: a real server PASSED")
+
+## ── A classical peer ──────────────────────────────────────────────
+##
+## No profile of this plugin offers classical groups alone, so the peer
+## that :post-quantum must refuse is openssl's s_client, limited by its
+## flags. Each refusal has a control: the same client against :default,
+## which must succeed, so a refusal cannot come from a broken invocation.
+
+(defn openssl-client [profile cert-path key-path flags]
+  "Accept one connection from `openssl s_client` run with flags, on a
+   server of profile over a loopback socket. Returns [ok? value]: the
+   server's negotiated struct, or the error that ended the handshake."
+  (let [listener (tcp/listen "127.0.0.1" 0)
+        parts (string/split (port/path listener) ":")
+        port-num (get parts (- (length parts) 1))
+        config (server-config-fn cert-path key-path {:profile profile})
+        client (subprocess/exec "openssl"
+                                (concat ["s_client" "-connect"
+                                         (string "127.0.0.1:" port-num)] flags)
+                                {:stdin :null :stdout :null :stderr :null})
+        conn (tcp/accept listener)
+        st (server-state-fn config)
+        result (protect (begin
+                          (socket-handshake conn st)
+                          (negotiated-fn st)))]
+    (port/close conn)
+    (port/close listener)
+    (subprocess/kill client :sigterm)
+    (subprocess/wait client)
+    result))
+
+(with-temp-dir scratch
+  (let [cert-path (path/join scratch "cert.pem")
+        key-path (path/join scratch "key.pem")]
+    (if (not (= (self-signed cert-path key-path "localhost") 0))
+      (println "SKIP: openssl not available; classical peer tests skipped")
+      (begin
+        (let [[ok? agreed] (openssl-client :default cert-path key-path
+                             ["-groups" "x25519"])]
+          (assert ok?
+                  (string "tls: :default must accept an x25519-only client, got "
+                          (string agreed)))
+          (assert (= agreed:key-exchange "x25519")
+                  (string "tls: an x25519-only client agrees x25519, got "
+                          (string agreed:key-exchange))))
+        (let [[ok? err] (openssl-client :post-quantum cert-path key-path
+                                        ["-groups" "x25519"])]
+          (assert (not ok?)
+                  "tls: :post-quantum must refuse an x25519-only client")
+          (assert (= (get err :error) :tls-error)
+                  (string "tls: the refusal is :tls-error, got "
+                          (string (get err :error)))))
+        (let [[ok? agreed] (openssl-client :default cert-path key-path
+                             ["-tls1_2"])]
+          (assert ok?
+                  (string "tls: :default must accept a TLS 1.2 client, got "
+                          (string agreed)))
+          (assert (= agreed:version "TLSv1.2")
+                  (string "tls: a TLS 1.2 client agrees TLSv1.2, got "
+                          (string agreed:version))))
+        (let [[ok? err] (openssl-client :post-quantum cert-path key-path
+                                        ["-tls1_2"])]
+          (assert (not ok?) "tls: :post-quantum must refuse a TLS 1.2 client")
+          (assert (= (get err :error) :tls-error)
+                  (string "tls: the refusal is :tls-error, got "
+                          (string (get err :error)))))
+        (println "tls: a classical peer PASSED")))))
