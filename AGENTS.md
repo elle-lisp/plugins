@@ -66,6 +66,30 @@ static PRIMITIVES: &[EllePrimDef] = &[
 elle-plugin = { path = "../../elle-plugin" }  # NOT elle
 ```
 
+### Keywords
+
+A plugin pre-registers no keyword. A keyword is the 64-bit hash of its name,
+so a plugin needs no table to make a keyword or to compare two. Only the
+spelling needs a table. Each Elle instance keeps a memo from hash to name, and
+the host's `VOCABULARY` holds the names that the elle binary itself spells. A
+plugin's names are in neither, so the instance learns them at these points:
+
+| When | What the instance learns |
+|------|--------------------------|
+| the plugin loads | the name of each primitive, and the key of each export (`:encode` for `sixel/encode`) |
+| `a.keyword(ctx, name)` | the keyword's name |
+| `a.build_struct(ctx, fields)` | the name of each key |
+| `a.err(ctx, kind, msg)` and `a.error(ctx, kind, msg)` | the kind, which becomes the error's `:error` keyword |
+| `a.external(ctx, name, data)` | the type name, which `type-of` answers as a keyword |
+
+Each of these takes `ctx`, because `ctx` carries the calling instance's memo.
+A keyword that the plugin only reads needs no step. Its spelling came from
+source text, and the reader learned it there. `a.get_struct_field(v, "colors")`
+and `a.kw_intern("colors")` hash the name and record nothing. Read a spelling
+back with `a.get_keyword_name(ctx, v)` or `a.struct_entries(ctx, v)`.
+[The symbol design](https://github.com/elle-lisp/elle/blob/main/docs/impl/symbol.md)
+owns the full rules.
+
 ## Available plugins
 
 | Plugin | Purpose |
@@ -86,6 +110,7 @@ elle-plugin = { path = "../../elle-plugin" }  # NOT elle
 | `random/` | Random number generation |
 | `regex/` | Regular expression matching |
 | `selkie/` | Mermaid diagram rendering |
+| `sixel/` | RGB and RGBA pixels encoded as a sixel image |
 | `syn/` | Rust syntax parsing |
 | `tls/` | TLS client and server via rustls |
 | `toml/` | TOML parsing and serialization |
@@ -101,7 +126,9 @@ elle-plugin = { path = "../../elle-plugin" }  # NOT elle
 1. **Plugins are never unloaded.** The library handle is leaked.
 2. **Plugins depend on `elle-plugin`, not `elle`.** This enables independent compilation.
 3. **ABI is stable.** Plugins compiled against one elle version work with future versions.
-4. **Keywords interned through the API** route to the host's global table.
+4. **A keyword is a hash, and its spelling lives in the calling instance's
+   memo.** No table is global. A plugin's spellings reach the memo through
+   `ctx` (see [Keywords](#keywords)).
 5. **Clippy warnings are CI errors.** The clippy job runs
    `cargo clippy --workspace -- -D warnings`. Any warning — deprecation,
    dead code, unused import, etc. — fails the build. Fix all warnings
@@ -135,6 +162,7 @@ elle-plugin = { path = "../../elle-plugin" }  # NOT elle
 | `random/` | RNG |
 | `regex/` | Regular expressions |
 | `selkie/` | Mermaid rendering |
+| `sixel/` | Sixel images |
 | `svg/` | SVG generation |
 | `syn/` | Rust parsing |
 | `tls/` | TLS |

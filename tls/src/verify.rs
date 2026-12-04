@@ -37,7 +37,7 @@ impl rustls::client::danger::ServerCertVerifier for NoVerifier {
     }
 
     fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        rustls::crypto::ring::default_provider()
+        crate::ring_provider()
             .signature_verification_algorithms
             .supported_schemes()
     }

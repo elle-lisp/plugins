@@ -17,6 +17,7 @@ members = [
     "random",
     "regex",
     "selkie",
+    "sixel",
     "svg",
     "syn",
     "tls",
