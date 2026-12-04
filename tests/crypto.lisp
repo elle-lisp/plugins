@@ -100,6 +100,35 @@
 (let [[ok? err] (protect (hkdf "ikm" "salt" 1 32))]
   (assert (and (not ok?) (= (get err :error) :type-error)) "hkdf-sha256: info that is not bytes is a type-error"))
 
+## ── HKDF-SHA384 ──────────────────────────────────────────────────
+## RFC 5869 gives no SHA-384 vectors. These are tcIds 2 and 11 of
+## Wycheproof's testvectors_v1/hkdf_sha384_test.json; tcId 2 has an empty
+## salt and info.
+
+(def hkdf384 (get plugin :hkdf-sha384))
+
+(assert (= (bytes->hex (hkdf384 (hex->bytes "a23632e18ec76b59b1c87008da3f8a7e") "" "" 42))
+           (string "46cddd93b528a7b2df07a3d21e809d8980e1bf8faebfa48199779626ddbe9257"
+                   "81ce9fc8de6b27eaeec7"))
+        "hkdf-sha384 reproduces Wycheproof tcId 2, with an empty salt and info")
+(assert (= (bytes->hex (hkdf384 (hex->bytes "0cbd136d66d15a4ffefde1303b430821")
+                                (hex->bytes "2614d80275b08a1cf90bae0eb607d4d5")
+                                (hex->bytes "ee991de21aeb6baa6a5f683dbb755e6f80db1c1d")
+                                42))
+           (string "e618b91d9f3d10c007958d025841a3347947eb41b23ec35a3d7927aad74f293c"
+                   "50405a56911d8158e74f"))
+        "hkdf-sha384 reproduces Wycheproof tcId 11")
+(assert (= (length (hkdf384 "ikm" "salt" "info" 12240)) 12240) "hkdf-sha384 expands to 255 blocks")
+(assert (= (length (hkdf384 "ikm" "salt" "info" 0)) 0) "hkdf-sha384 expands to nothing")
+(let [[ok? err] (protect (hkdf384 "ikm" "salt" "info" 12241))]
+  (assert (and (not ok?) (= (get err :error) :range-error)) "hkdf-sha384: a length past 12240 is a range-error"))
+(let [[ok? err] (protect (hkdf384 "ikm" "salt" "info" -1))]
+  (assert (and (not ok?) (= (get err :error) :range-error)) "hkdf-sha384: a negative length is a range-error"))
+(let [[ok? err] (protect (hkdf384 "ikm" "salt" "info" "32"))]
+  (assert (and (not ok?) (= (get err :error) :type-error)) "hkdf-sha384: a length that is not an integer is a type-error"))
+(let [[ok? err] (protect (hkdf384 1 "salt" "info" 32))]
+  (assert (and (not ok?) (= (get err :error) :type-error)) "hkdf-sha384: ikm that is not bytes is a type-error"))
+
 ## ── X25519 ───────────────────────────────────────────────────────
 ## The Diffie-Hellman vector of RFC 7748 §6.1.
 
@@ -188,3 +217,53 @@
   (assert (and (not ok?) (= (get err :error) :type-error)) "xchacha20poly1305-seal: aad that is not bytes is a type-error"))
 (let [[ok? err] (protect (open xc-key xc-nonce 42 ""))]
   (assert (and (not ok?) (= (get err :error) :type-error)) "xchacha20poly1305-open: a ciphertext that is not bytes is a type-error"))
+
+## ── AES-256-GCM ──────────────────────────────────────────────────
+## A vector of NIST CAVS gcmEncryptExtIV256.rsp: 96-bit nonce, 128-bit
+## plaintext, 128-bit associated data, 128-bit tag.
+
+(def gcm-seal (get plugin :aes256gcm-seal))
+(def gcm-open (get plugin :aes256gcm-open))
+
+(def gcm-key    (hex->bytes "92e11dcdaa866f5ce790fd24501f92509aacf4cb8b1339d50c9c1240935dd08b"))
+(def gcm-nonce  (hex->bytes "ac93a1a6145299bde902f21a"))
+(def gcm-plain  (hex->bytes "2d71bcfa914e4ac045b2aa60955fad24"))
+(def gcm-aad    (hex->bytes "1e0889016f67601c8ebea4943bc23ad6"))
+(def gcm-sealed (string "8995ae2e6df3dbf96fac7b7137bae67f" "eca5aa77d51d4a0a14d9c51e1da474ab"))
+
+(assert (= (bytes->hex (gcm-seal gcm-key gcm-nonce gcm-plain gcm-aad)) gcm-sealed)
+        "aes256gcm-seal reproduces the NIST CAVS ciphertext and tag")
+(assert (= (bytes->hex (gcm-open gcm-key gcm-nonce (hex->bytes gcm-sealed) gcm-aad))
+           (bytes->hex gcm-plain))
+        "aes256gcm-open recovers the plaintext")
+(assert (= (bytes->hex (gcm-open gcm-key gcm-nonce (gcm-seal gcm-key gcm-nonce "" "") "")) "")
+        "aes256gcm: an empty message round-trips")
+(assert (= (bytes->hex (gcm-open gcm-key gcm-nonce (gcm-seal gcm-key gcm-nonce "a string" "") ""))
+           (bytes->hex (bytes "a string")))
+        "aes256gcm: a string plaintext round-trips as its bytes")
+
+(assert (nil? (gcm-open gcm-key gcm-nonce (flip-first (hex->bytes gcm-sealed)) gcm-aad))
+        "aes256gcm-open answers nil for a changed ciphertext")
+(assert (nil? (gcm-open (flip-first gcm-key) gcm-nonce (hex->bytes gcm-sealed) gcm-aad))
+        "aes256gcm-open answers nil under another key")
+(assert (nil? (gcm-open gcm-key (flip-first gcm-nonce) (hex->bytes gcm-sealed) gcm-aad))
+        "aes256gcm-open answers nil under another nonce")
+(assert (nil? (gcm-open gcm-key gcm-nonce (hex->bytes gcm-sealed) "other"))
+        "aes256gcm-open answers nil for other associated data")
+(assert (nil? (gcm-open gcm-key gcm-nonce (bytes 1 2 3) gcm-aad))
+        "aes256gcm-open answers nil for input shorter than a tag")
+
+(let [[ok? err] (protect (gcm-seal (bytes 1 2 3) gcm-nonce "m" ""))]
+  (assert (and (not ok?) (= (get err :error) :range-error)) "aes256gcm-seal: a short key is a range-error"))
+(let [[ok? err] (protect (gcm-seal gcm-key xc-nonce "m" ""))]
+  (assert (and (not ok?) (= (get err :error) :range-error)) "aes256gcm-seal: a 24-byte XChaCha nonce is a range-error"))
+(let [[ok? err] (protect (gcm-open (bytes 1 2 3) gcm-nonce (hex->bytes gcm-sealed) ""))]
+  (assert (and (not ok?) (= (get err :error) :range-error)) "aes256gcm-open: a short key is a range-error"))
+(let [[ok? err] (protect (gcm-open gcm-key (bytes 1 2 3) (hex->bytes gcm-sealed) ""))]
+  (assert (and (not ok?) (= (get err :error) :range-error)) "aes256gcm-open: a short nonce is a range-error"))
+(let [[ok? err] (protect (gcm-seal gcm-key gcm-nonce 42 ""))]
+  (assert (and (not ok?) (= (get err :error) :type-error)) "aes256gcm-seal: a plaintext that is not bytes is a type-error"))
+(let [[ok? err] (protect (gcm-seal gcm-key gcm-nonce "m" 42))]
+  (assert (and (not ok?) (= (get err :error) :type-error)) "aes256gcm-seal: aad that is not bytes is a type-error"))
+(let [[ok? err] (protect (gcm-open gcm-key gcm-nonce 42 ""))]
+  (assert (and (not ok?) (= (get err :error) :type-error)) "aes256gcm-open: a ciphertext that is not bytes is a type-error"))
