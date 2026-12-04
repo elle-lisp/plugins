@@ -164,10 +164,12 @@ handshake with a `no_application_protocol` alert. This surfaces as a
 
 6. **Crypto provider is global.** `define_plugin!` generates
    `elle_plugin_init` and offers no hook for custom init code, so
-   `ring::default_provider().install_default()` runs lazily instead —
+   `ring_provider().install_default()` runs lazily instead —
    `ensure_provider()` at the top of every primitive that builds a
    connection or a config. Every call after the first returns `Err`,
-   which is ignored.
+   which is ignored. rustls 0.23.48 deprecates `ring::default_provider`,
+   because *ring* has no post-quantum key exchange. `ring_provider()` is
+   the one call site, and it allows the deprecation.
 
 7. **Server config is immutable after creation.** `TlsServerConfig` wraps
    `Arc<ServerConfig>`. Multiple `tls/server-state` calls clone the Arc cheaply.
