@@ -15,6 +15,7 @@ use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
 mod config;
+mod negotiated;
 mod verify;
 
 use config::{ClientOpts, ServerOpts};
