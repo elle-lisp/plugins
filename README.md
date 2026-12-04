@@ -77,6 +77,7 @@ dependency again.
 | `elle-random` | Pseudo-random numbers |
 | `elle-regex` | Regular expressions |
 | `elle-selkie` | Mermaid diagram rendering |
+| `elle-sixel` | Sixel images from RGB or RGBA pixels |
 | `elle-svg` | SVG generation |
 | `elle-syn` | Rust source parsing |
 | `elle-tls` | TLS client/server (rustls) |
