@@ -95,7 +95,7 @@ owns the full rules.
 | Plugin | Purpose |
 |--------|---------|
 | `arrow/` | Apache Arrow columnar data and Parquet |
-| `crypto/` | SHA-2 hashing, HMAC, HKDF, Ed25519 signatures, X25519 key agreement and XChaCha20-Poly1305 encryption |
+| `crypto/` | SHA-2 hashing, HMAC, HKDF, Ed25519 and ML-DSA signatures, X25519 key agreement, ML-KEM key encapsulation, XChaCha20-Poly1305 and AES-256-GCM encryption |
 | `csv/` | CSV parsing and serialization |
 | `egui/` | Immediate-mode GUI via egui |
 | `hash/` | Universal hashing (MD5, SHA-1/2/3, BLAKE2/3, CRC32, xxHash) |
@@ -146,7 +146,7 @@ owns the full rules.
 | Directory | Purpose |
 |-----------|---------|
 | `arrow/` | Apache Arrow columnar data |
-| `crypto/` | SHA-2 hashing, HMAC, HKDF, Ed25519 signatures, X25519 key agreement and XChaCha20-Poly1305 encryption |
+| `crypto/` | SHA-2 hashing, HMAC, HKDF, Ed25519 and ML-DSA signatures, X25519 key agreement, ML-KEM key encapsulation, XChaCha20-Poly1305 and AES-256-GCM encryption |
 | `csv/` | CSV parsing |
 | `egui/` | Immediate-mode GUI |
 | `hash/` | Universal hashing |
