@@ -20,21 +20,69 @@ pub struct Negotiated {
 impl Negotiated {
     /// Read the agreed parameters off a connection whose handshake is
     /// complete. None when rustls has not agreed a version or a suite.
-    pub fn of(_state: &CommonState) -> Option<Self> {
-        None
+    pub fn of(state: &CommonState) -> Option<Self> {
+        Some(Negotiated {
+            version: version_name(state.protocol_version()?),
+            cipher_suite: suite_name(state.negotiated_cipher_suite()?.suite()),
+            key_exchange: state
+                .negotiated_key_exchange_group()
+                .map(|group| group_name(group.name())),
+        })
     }
 }
 
-fn version_name(_version: ProtocolVersion) -> String {
-    String::new()
+fn hex(code: u16) -> String {
+    format!("0x{:04x}", code)
 }
 
-fn suite_name(_suite: CipherSuite) -> String {
-    String::new()
+fn version_name(version: ProtocolVersion) -> String {
+    match version {
+        ProtocolVersion::TLSv1_2 => "TLSv1.2".into(),
+        ProtocolVersion::TLSv1_3 => "TLSv1.3".into(),
+        other => hex(u16::from(other)),
+    }
 }
 
-fn group_name(_group: NamedGroup) -> String {
-    String::new()
+fn suite_name(suite: CipherSuite) -> String {
+    let name = match suite {
+        CipherSuite::TLS13_AES_256_GCM_SHA384 => "TLS_AES_256_GCM_SHA384",
+        CipherSuite::TLS13_AES_128_GCM_SHA256 => "TLS_AES_128_GCM_SHA256",
+        CipherSuite::TLS13_CHACHA20_POLY1305_SHA256 => "TLS_CHACHA20_POLY1305_SHA256",
+        CipherSuite::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384 => {
+            "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384"
+        }
+        CipherSuite::TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256 => {
+            "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256"
+        }
+        CipherSuite::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256 => {
+            "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256"
+        }
+        CipherSuite::TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 => {
+            "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+        }
+        CipherSuite::TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 => {
+            "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
+        }
+        CipherSuite::TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256 => {
+            "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256"
+        }
+        other => return hex(u16::from(other)),
+    };
+    name.into()
+}
+
+fn group_name(group: NamedGroup) -> String {
+    let name = match group {
+        NamedGroup::X25519 => "x25519",
+        NamedGroup::secp256r1 => "secp256r1",
+        NamedGroup::secp384r1 => "secp384r1",
+        NamedGroup::X25519MLKEM768 => "X25519MLKEM768",
+        NamedGroup::secp256r1MLKEM768 => "SecP256r1MLKEM768",
+        NamedGroup::MLKEM768 => "MLKEM768",
+        NamedGroup::MLKEM1024 => "MLKEM1024",
+        other => return hex(u16::from(other)),
+    };
+    name.into()
 }
 
 #[cfg(test)]

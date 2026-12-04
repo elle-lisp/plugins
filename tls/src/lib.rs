@@ -19,6 +19,7 @@ mod negotiated;
 mod verify;
 
 use config::{ClientOpts, ServerOpts};
+use negotiated::Negotiated;
 
 // ---------------------------------------------------------------------------
 // State structs
@@ -58,6 +59,18 @@ impl TlsState {
         match &*self.conn.borrow() {
             TlsConnection::Client(c) => c.alpn_protocol().map(|p| p.to_vec()),
             TlsConnection::Server(s) => s.alpn_protocol().map(|p| p.to_vec()),
+        }
+    }
+
+    /// The parameters the handshake agreed, or None until
+    /// `tls/handshake-complete?` would answer true.
+    fn negotiated(&self) -> Option<Negotiated> {
+        if !self.handshake_complete.get() {
+            return None;
+        }
+        match &*self.conn.borrow() {
+            TlsConnection::Client(c) => Negotiated::of(c),
+            TlsConnection::Server(s) => Negotiated::of(s),
         }
     }
 }
@@ -380,6 +393,21 @@ extern "C" fn prim_tls_alpn_protocol(ctx: *mut ElleCtx, args: *const ElleValue, 
     }
 }
 
+extern "C" fn prim_tls_negotiated(ctx: *mut ElleCtx, args: *const ElleValue, nargs: usize) -> ElleResult {
+    let a = api();
+    let state = match get_tls_state(ctx, args, nargs, 0, "tls/negotiated") { Ok(s) => s, Err(e) => return e };
+    let Some(n) = state.negotiated() else { return a.ok(a.nil()) };
+    let key_exchange = match &n.key_exchange {
+        Some(group) => a.string(ctx, group),
+        None => a.nil(),
+    };
+    a.ok(a.build_struct(ctx, &[
+        ("version", a.string(ctx, &n.version)),
+        ("cipher-suite", a.string(ctx, &n.cipher_suite)),
+        ("key-exchange", key_exchange),
+    ]))
+}
+
 extern "C" fn prim_tls_close_notify(ctx: *mut ElleCtx, args: *const ElleValue, nargs: usize) -> ElleResult {
     let a = api();
     let name = "tls/close-notify";
@@ -532,6 +560,9 @@ static PRIMITIVES: &[EllePrimDef] = &[
     EllePrimDef::exact("tls/alpn-protocol", prim_tls_alpn_protocol, SIG_ERROR, 1,
         "The protocol agreed via ALPN, or nil before the handshake completes\nand when no protocol was agreed.", "tls",
         r#"(tls/alpn-protocol state)"#),
+    EllePrimDef::exact("tls/negotiated", prim_tls_negotiated, SIG_OK, 1,
+        "The version, cipher suite and key exchange the handshake agreed, under IANA names,\nor nil before the handshake completes. :key-exchange is nil after a resumed TLS 1.2 handshake.\nReturns {:version string :cipher-suite string :key-exchange string}.", "tls",
+        r#"(get (tls/negotiated state) :key-exchange)"#),
     EllePrimDef::exact("tls/write-plaintext", prim_tls_write_plaintext, SIG_ERROR, 2,
         "Encrypt plaintext data. Only valid after handshake complete.\nReturns {:status :ok :outgoing bytes} or {:status :error :message string}.", "tls",
         r#"(tls/write-plaintext state (bytes "hello"))"#),
