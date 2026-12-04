@@ -231,6 +231,9 @@ families use the RustCrypto and dalek crates.
 | XChaCha20-Poly1305, AES-256-GCM | RustCrypto `chacha20poly1305`, `aes-gcm` |
 | ML-KEM, ML-DSA | `aws-lc-rs` |
 
+A failure inside a library that is not one of the errors above, such as a
+random number generator that fails, is a `:crypto-error`.
+
 The library behind a family can change without a change to any primitive.
 `src/backend/` holds one file per family, and only those files name a
 library.
