@@ -76,7 +76,18 @@ elle_plugin::define_plugin!("tls/", &PRIMITIVES);
 // hook for custom init code, so install the provider on first use instead.
 // Every call after the first returns Err, which is what we want to ignore.
 fn ensure_provider() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = ring_provider().install_default();
+}
+
+/// The *ring* crypto provider, the one this plugin builds against.
+///
+/// rustls 0.23.48 deprecates `ring::default_provider` because *ring* has no
+/// post-quantum key exchange. The plugin keeps *ring* until it chooses
+/// another provider, and this function is the one place that allows the
+/// deprecation.
+#[allow(deprecated)]
+pub(crate) fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
 }
 
 // ---------------------------------------------------------------------------
