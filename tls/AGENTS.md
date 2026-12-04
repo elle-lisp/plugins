@@ -15,14 +15,35 @@ entirely in Elle, with native I/O primitives handling the network.
 ## Key exchange
 
 Every config runs on rustls's `aws-lc-rs` backend with its post-quantum
-preference. A client offers the hybrid X25519MLKEM768 first, then the
-classical X25519, P-256 and P-384. A server picks the hybrid whenever the
-client offers it. A peer without ML-KEM still completes the handshake, on a
-classical group.
+preference. Under the `:default` profile, a client offers the hybrid
+X25519MLKEM768 first, then the classical X25519, P-256 and P-384. A server
+picks the hybrid whenever the client offers it. A peer without ML-KEM still
+completes the handshake, on a classical group.
 
 The hybrid key is secret while either X25519 or ML-KEM-768 holds. A recorded
 session therefore stays secret after a quantum computer breaks X25519.
 `tls/negotiated` reports the group that a handshake used.
+
+## Profiles
+
+The `:profile` option of `tls/client-state` and of `tls/server-config`
+chooses the protocol versions, key exchange groups and cipher suites:
+
+| Profile | Versions | Key exchange, most preferred first | Cipher suites |
+|---------|----------|------------------------------------|---------------|
+| `:default` | TLS 1.3, TLS 1.2 | X25519MLKEM768, x25519, secp256r1, secp384r1 | the backend's defaults |
+| `:post-quantum` | TLS 1.3 | X25519MLKEM768, SecP256r1MLKEM768, MLKEM768, MLKEM1024 | the TLS 1.3 suites of `:default` |
+| `:cnsa2` | TLS 1.3 | MLKEM1024 | `TLS_AES_256_GCM_SHA384` |
+
+When the two sides share no version, no group or no suite, the handshake
+fails with a `:tls-error`. So a `:post-quantum` or `:cnsa2` side refuses a
+peer that offers only classical groups. A `:cnsa2` client needs a
+`:post-quantum` or `:cnsa2` server, because `:default` does not accept
+MLKEM1024 alone.
+
+`:cnsa2` meets the key exchange and the cipher suite of the CNSA 2.0 TLS
+profile. It does not meet the certificate rule, ML-DSA-87, because rustls
+cannot verify an ML-DSA signature in a handshake.
 
 ## Data structures
 
@@ -80,6 +101,7 @@ The optional second argument is a struct. Unknown keys are ignored.
 | `:client-cert` | string | — | PEM client certificate chain, for mutual TLS |
 | `:client-key` | string | — | PEM private key matching `:client-cert` |
 | `:alpn` | array of strings | `["http/1.1"]` | Protocols to offer, most preferred first |
+| `:profile` | keyword | `:default` | `:default`, `:post-quantum` or `:cnsa2`; see Profiles |
 
 `:client-cert` and `:client-key` are a pair. Supplying one without the
 other is a `:value-error` — a half-configured client would otherwise
@@ -97,6 +119,7 @@ The optional third argument is a struct. Unknown keys are ignored.
 |-----|------|---------|---------|
 | `:alpn` | array of strings | none | Protocols the server accepts, most preferred first |
 | `:client-ca` | string | — | PEM CA bundle for verifying client certificates. Enables mutual TLS |
+| `:profile` | keyword | `:default` | `:default`, `:post-quantum` or `:cnsa2`; see Profiles |
 
 A server with no `:alpn` accepts no ALPN extension, so
 `tls/alpn-protocol` returns nil on both sides.
@@ -155,6 +178,9 @@ handshake, because a resumed TLS 1.2 handshake exchanges no key.
 | Client cert/key rejected | `:tls-error` | `"tls/client-state: client cert error: ..."` |
 | `:alpn` not an array | `:type-error` | `"tls/client-state: :alpn must be an array of strings, got ..."` |
 | Empty `:alpn` entry | `:value-error` | `"tls/client-state: :alpn entries must not be empty"` |
+| `:profile` not a keyword | `:type-error` | `"tls/client-state: :profile must be a keyword, got ..."` |
+| Unknown `:profile` | `:value-error` | `"tls/client-state: :profile must be :default, :post-quantum or :cnsa2, got ..."` |
+| No shared version, group or suite | `:tls-error` | `"tls/process: ..."` |
 | `:client-ca` file not found | `:io-error` | `"tls/server-config: reading client-ca '...'..."` |
 | No usable CA in `:client-ca` | `:tls-error` | `"tls/server-config: client-ca ..."` |
 | No shared ALPN protocol | `:tls-error` | `"tls/process: peer is incompatible: no application protocol"` |
