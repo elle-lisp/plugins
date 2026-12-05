@@ -89,7 +89,8 @@ Load it in Elle:
  :ca-file    nil        # path to custom CA bundle
  :client-cert nil       # path to client cert PEM
  :client-key  nil       # path to client key PEM
- :alpn ["http/1.1"]}    # protocols to offer, most preferred first
+ :alpn ["http/1.1"]     # protocols to offer, most preferred first
+ :profile :default}     # or :post-quantum or :cnsa2; see AGENTS.md
 ```
 
 `:client-cert` and `:client-key` go together; one without the other is an
@@ -99,7 +100,8 @@ error. Pass `:alpn []` to send no ALPN extension.
 
 ```lisp
 {:alpn nil              # protocols accepted, most preferred first
- :client-ca nil}        # path to CA bundle verifying client certs (mutual TLS)
+ :client-ca nil         # path to CA bundle verifying client certs (mutual TLS)
+ :profile :default}     # or :post-quantum or :cnsa2; see AGENTS.md
 ```
 
 ### HTTP/2 over ALPN
