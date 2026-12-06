@@ -342,7 +342,13 @@ fn decode_message(ctx: *mut ElleCtx, msg: &DynamicMessage) -> Result<ElleValue, 
     let mut fields: Vec<(String, ElleValue)> = Vec::new();
 
     for field in msg.descriptor().fields() {
-        // Always emit every field. For proto3, `get_field` returns the
+        // A proto3 `optional` field tracks presence: unset, it is nil, so a
+        // caller can tell it from a field set to its default.
+        if is_proto3_optional(&field) && !msg.has_field(&field) {
+            fields.push((field.name().to_string(), a.nil()));
+            continue;
+        }
+        // Every other field is emitted. For proto3, `get_field` returns the
         // default value (0, "", false, empty list/map) when the field
         // was not present on the wire. This avoids nil surprises in Elle.
         let pb_val = msg.get_field(&field);
@@ -359,6 +365,11 @@ fn decode_message(ctx: *mut ElleCtx, msg: &DynamicMessage) -> Result<ElleValue, 
 
     let kvs: Vec<(&str, ElleValue)> = fields.iter().map(|(k, v)| (k.as_str(), *v)).collect();
     Ok(a.build_struct(ctx, &kvs))
+}
+
+/// Whether `field` is declared `optional` in a proto3 file.
+fn is_proto3_optional(field: &FieldDescriptor) -> bool {
+    field.field_descriptor_proto().proto3_optional()
 }
 
 fn decode_map_field(ctx: *mut ElleCtx, val: &PbValue, field: &FieldDescriptor) -> Result<ElleValue, String> {
