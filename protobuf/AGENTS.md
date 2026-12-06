@@ -47,7 +47,8 @@ native functions. Both `(protobuf/encode ...)` (after loading) and
 | message | `struct` | Immutable struct with keyword keys, recursive |
 | `repeated T` | `array` | Immutable array of decoded elements |
 | `map<K, V>` | `struct` | Immutable struct; string keys → keyword keys |
-| unset field | absent | Field omitted from struct (not `nil`) |
+| unset field | its default | 0, `""`, `false`, the zero enum value, an empty array or struct, or a struct of defaults for a message |
+| unset `optional` field | `nil` | A proto3 `optional` scalar or enum tracks presence. When set, it decodes as its value, its default included |
 | unknown enum number | `int` | Forward-compatibility: number returned as int |
 
 ### Elle → Protobuf (encode)
