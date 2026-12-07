@@ -85,6 +85,15 @@ message Nested {
 
 message Empty {
 }
+
+message Presence {
+  optional int32 count = 1;
+  optional double ratio = 2;
+  optional string label = 3;
+  optional Status state = 4;
+  int32 plain = 5;
+  Person person = 6;
+}
 ")
 
 (def pool (schema-fn test-proto))
@@ -487,6 +496,34 @@ message Empty {
 (assert (struct? (get nested-zero-dec :person)) "omitted message field decodes as struct")
 (assert (= (get (get nested-zero-dec :person) :name) "") "omitted message field: default string")
 (assert (= (get (get nested-zero-dec :person) :age) 0) "omitted message field: default int32")
+
+## ── proto3 optional presence ─────────────────────────────────
+
+## An optional field tracks presence, so an unset one decodes as nil and
+## a set one as its value, its default included.  Every other field keeps
+## its default.  Counter-factual: a decoder that emits every field at its
+## default gives :count 0 for both an unset field and a field set to 0.
+
+(def unset-dec (decode-fn pool "Presence" (encode-fn pool "Presence" {})))
+(assert (nil? (get unset-dec :count)) "unset optional int32 decodes as nil")
+(assert (nil? (get unset-dec :ratio)) "unset optional double decodes as nil")
+(assert (nil? (get unset-dec :label)) "unset optional string decodes as nil")
+(assert (nil? (get unset-dec :state)) "unset optional enum decodes as nil")
+(assert (= (get unset-dec :plain) 0) "unset plain int32 still decodes as 0")
+(assert (struct? (get unset-dec :person)) "unset message field still decodes as struct")
+
+(def zero-set-dec
+  (decode-fn pool "Presence"
+    (encode-fn pool "Presence" {:count 0 :ratio 0.0 :label "" :state :UNKNOWN})))
+(assert (= (get zero-set-dec :count) 0) "optional int32 set to 0 decodes as 0")
+(assert (= (get zero-set-dec :ratio) 0.0) "optional double set to 0.0 decodes as 0.0")
+(assert (= (get zero-set-dec :label) "") "optional string set to empty decodes as empty")
+(assert (= (get zero-set-dec :state) :UNKNOWN) "optional enum set to its zero value decodes as it")
+
+(def set-dec (decode-fn pool "Presence" (encode-fn pool "Presence" {:count 7 :state :OK})))
+(assert (= (get set-dec :count) 7) "optional int32 set to 7 decodes as 7")
+(assert (= (get set-dec :state) :OK) "optional enum set to OK decodes as :OK")
+(assert (nil? (get set-dec :ratio)) "an optional field left unset beside set ones decodes as nil")
 
 ## ── Deeply nested repeated ──────────────────────────────────────────
 
